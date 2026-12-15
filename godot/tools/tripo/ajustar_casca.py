@@ -9,16 +9,16 @@ src, out, info = sys.argv[1], sys.argv[2], sys.argv[3]
 SX, SZ, OZ, DOOR_TRIPO = map(float, sys.argv[4:8])
 DOOR_R_OUT = float(sys.argv[8])       # raio até onde o túnel da porta vai (face da folha do Tripo)
 RW, DA = 5.6, 333.75
-HW_ = (2.526 + 0.06) / 2
+HW_ = 2.62 / 2
 archH = lambda u: 1.72 + 0.78 * math.sqrt(max(0.0, 1 - u * u))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 o = [o for o in bpy.context.scene.objects if o.type == 'MESH'][0]
-bpy.context.view_layer.objects.active = o; o.select_set(True); o.parent = None
+bpy.context.view_layer.objects.active = o; o.select_set(True); _mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = _mw
 gdir = lambda a: mathutils.Vector((math.sin(math.radians(a)), -math.cos(math.radians(a)), 0))
 # ângulo do Blender da porta alvo
 door_b = math.degrees(math.atan2(gdir(DA).y, gdir(DA).x))
-o.location = (-0.0628, -0.0057, 0); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+o.location = (-float(sys.argv[9]), -float(sys.argv[10]), 0); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 o.rotation_mode = 'XYZ'; o.rotation_euler = (0, 0, math.radians(door_b - DOOR_TRIPO))
 o.scale = (SX, SX, SZ); o.location = (0, 0, OZ)
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -33,19 +33,29 @@ def in_arch(p, margin=0.0):
     return abs(u) < 1 and y < archH(u) + margin and y > -1.5
 
 bm = bmesh.new(); bm.from_mesh(o.data); bm.faces.ensure_lookup_table()
+from mathutils.bvhtree import BVHTree as _B
+_t = _B.FromBMesh(bm)
+def _ro(a, y):
+    d = gdir(a); loc, *_ = _t.ray_cast(d * 40 + mathutils.Vector((0, 0, y)), -d, 60)
+    return loc.xy.length if loc else None
+_s = [x for x in [_ro(DA + da, y) for da in (-6, -3, 0, 3, 6) for y in (0.8, 1.4, 2.0, 2.6)] if x]
+print('frente no vão:', [round(x, 2) for x in _s])
+DOOR_R_OUT = float(np.median(_s)) if DOOR_R_OUT <= 0 else DOOR_R_OUT
+print('porta em r = %.2f' % DOOR_R_OUT)
+
 kill = []
 for f in bm.faces:
     c = f.calc_center_median(); r = c.xy.length
     n = f.normal
     radial = mathutils.Vector((c.x, c.y, 0)).normalized() if r > 1e-6 else mathutils.Vector((1, 0, 0))
-    inward = n.dot(radial) < -0.2 and n.z < 0.6
-    if r < RW + 0.75 and inward: kill.append(f); continue          # parede do oco
-    if r < RW - 0.05: kill.append(f); continue                    # nada para dentro do interior
+    if r < RW - 0.6 and abs(n.z) > 0.6: kill.append(f); continue   # fundos do copo (discos) dentro do oco
     if in_arch(c): kill.append(f); continue                       # vão da porta
 bmesh.ops.delete(bm, geom=kill, context='FACES')
+
+
 # túnel da porta (paredes, teto e soleira), de dentro da parede até a folha do Tripo
 n = 20; prof = [(-HW_, -0.3)] + [(-HW_ + 2 * HW_ * k / n, archH(-1 + 2 * k / n)) for k in range(n + 1)] + [(HW_, -0.3)]
-t0, t1 = RW - 0.05, DOOR_R_OUT + 0.15
+t0, t1 = RW - 0.3, DOOR_R_OUT + 0.08
 ring0 = [bm.verts.new(dv * t0 + side * x + mathutils.Vector((0, 0, y))) for x, y in prof]
 ring1 = [bm.verts.new(dv * t1 + side * x + mathutils.Vector((0, 0, y))) for x, y in prof]
 for i in range(len(prof) - 1):
@@ -113,8 +123,13 @@ for am, tip in roots:
         cols.append([round(gx, 4), round(gz, 4), round(rad, 4), round(rad * 0.9, 4), round(h + 0.78 * 0 + 0.0, 4)])
         rr += max(0.5, rad * 0.8)
 print('raizes', len(roots), 'colisores', len(cols))
+def r_in(a, y):
+    loc, *_ = bvh.ray_cast(mathutils.Vector((0, 0, y)), gdir(a), 30)
+    return loc.xy.length if loc else None
+HS = [0.05, 0.8, 1.6, 2.5, 4.0, 6.0, 8.0]
+rin = {('%.2f' % h): [r_in(k, h) or RW for k in range(360)] for h in HS}
 me = o.data
-json.dump({"rout": rout, "roots": [list(r) for r in roots], "colliders": cols, "low": low, "rim": rim, "door_r": DOOR_R_OUT, "verts": len(me.vertices), "faces": len(me.polygons)}, open(info, 'w'))
+json.dump({"rin": rin, "rin_h": HS, "door_r_used": DOOR_R_OUT, "rout": rout, "roots": [list(r) for r in roots], "colliders": cols, "low": low, "rim": rim, "door_r": DOOR_R_OUT, "verts": len(me.vertices), "faces": len(me.polygons)}, open(info, 'w'))
 print('faces', len(me.polygons), 'killed', len(kill))
 bpy.ops.object.select_all(action='DESELECT'); o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_format='GLB', export_yup=True, export_apply=True)

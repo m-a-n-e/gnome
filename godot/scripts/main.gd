@@ -202,6 +202,8 @@ func setup_surfaces() -> void:
 	var bnodes := {}
 	for n in world.get_node("Casa/Interior/Blocos").get_children():
 		bnodes[n.get_meta("block_name")] = n
+	if bnodes.is_empty():
+		return   # interior vazio (sem escada nem andares)
 	var i := 0
 	for spec in [["escada 1", 0.0, 150.0, 0.0, Rules.LV], ["andar 1", 150.0, 270.0, Rules.LV, Rules.LV], ["escada 2", 270.0, 420.0, Rules.LV, 2 * Rules.LV], ["andar 2", 60.0, 200.0, 2 * Rules.LV, 2 * Rules.LV]]:
 		var mi: MeshInstance3D = bnodes[spec[0]]
@@ -305,8 +307,8 @@ func try_move(nx: float, nz: float) -> bool:
 	var r0 := Vector2(P.x, P.z).length()
 	var on = support(P.x, P.z, P.y).s if (P.ground and P.y > 0.3) else null
 	if on != null: r = minf(on.r1 - 0.5, r)
-	r = maxf(Rules.RC + Rules.RAD + 0.05, minf(75.0, r))
-	var wi := Rules.RW - 0.55; var wo := Rules.rout(a) + Rules.RAD
+	r = maxf(0.001, minf(75.0, r))
+	var wi := minf(Rules.rin(a), Rules.RW + 0.9) - 0.55; var wo := Rules.rout(a) + Rules.RAD
 	if r > wi and r < wo:
 		var pass_: bool = door_ang / OPEN > 0.8 and P.y < 1.0
 		if pass_ and in_door_ang(a, r):

@@ -71,3 +71,10 @@ ajustada no Blender por `tools/tripo/ajustar_casca.py` (centraliza o oco, gira a
 apaga a parede interna do Tripo e abre o vão da porta com um túnel). O script grava `tools/data/casca_info.json`;
 `python3 tools/apply_tripo.py` gera `world/casca_perfil.json` (raio externo e altura da borda por ângulo) e os
 colisores das raízes. O interior continua o mesmo; a parede interna termina na borda da casca (`trunk.gdshader`, use_rim).
+
+## Casa nova (Tripo P2) e interior vazio
+Imagens das peças geradas no Firefly; modelos gerados no Tripo Studio (Smart Mesh P2): tronco, moldura e folha da porta,
+degraus, poste com lanterna, lanterna de parede e janela (`assets/casa`, `assets/tronco`). Exportados em FBX
+(o GLB do MCP travava) e convertidos com `tools/tripo/fbx2glb.py`; o tronco é ajustado por `tools/tripo/ajustar_casca.py`.
+O interior ficou vazio (sem escada/andares): a parede de dentro é o lado interno da casca do Tripo com a textura
+`assets/interior/parede.png`, e o piso segue o contorno medido (`assets/interior/piso.png`).

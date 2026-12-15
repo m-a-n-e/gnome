@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dcbaxsu8ius8y"
-path="res://.godot/imported/casca_tronco_tripo_basecolor.jpg-6ab044eb58c29fe3917a775dd039a2eb.ctex"
+uid="uid://bwpxr20wuv6m"
+path="res://.godot/imported/folha_model_metallic-model_roughness.png-92a41c0cbb7e8fc5a04183c2e48d317e.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "49c903af68184a49a63348885edcf57c"
+"md5": "7518abc44e0b9d149630891a5a2a1ece"
 }
 
 [deps]
 
-source_file="res://assets/tronco/casca_tronco_tripo_basecolor.jpg"
-dest_files=["res://.godot/imported/casca_tronco_tripo_basecolor.jpg-6ab044eb58c29fe3917a775dd039a2eb.ctex"]
+source_file="res://assets/casa/folha_model_metallic-model_roughness.png"
+dest_files=["res://.godot/imported/folha_model_metallic-model_roughness.png-92a41c0cbb7e8fc5a04183c2e48d317e.ctex"]
 
 [params]
 

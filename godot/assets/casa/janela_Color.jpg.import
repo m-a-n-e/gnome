@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dwmgvg8xgnqhg"
-path="res://.godot/imported/casca_tronco_tripo_rm.jpg-42a107e76e4f3b87a8cfd5f992d132ab.ctex"
+uid="uid://da8bwkw7wlpj2"
+path="res://.godot/imported/janela_Color.jpg-e4c1430eb0263a8fa7e1ebaaa6e852a0.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "4fd1833aa939a51bdeb9aa7d0a89a23f"
+"md5": "fdee66fb8ab522c3f4225ec4d2e4f13d"
 }
 
 [deps]
 
-source_file="res://assets/tronco/casca_tronco_tripo_rm.jpg"
-dest_files=["res://.godot/imported/casca_tronco_tripo_rm.jpg-42a107e76e4f3b87a8cfd5f992d132ab.ctex"]
+source_file="res://assets/casa/janela_Color.jpg"
+dest_files=["res://.godot/imported/janela_Color.jpg-e4c1430eb0263a8fa7e1ebaaa6e852a0.ctex"]
 
 [params]
 

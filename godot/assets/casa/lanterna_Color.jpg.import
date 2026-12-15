@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bgs586v2ri1ho"
-path="res://.godot/imported/casca_tronco_tripo_normal.jpg-d86bd238ff7369e4cbdede5a3ab81e4d.ctex"
+uid="uid://dujg4dl2miuxk"
+path="res://.godot/imported/lanterna_Color.jpg-3407229fdba7dddcdb69704534ef8494.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "e7011c045eec7b6b8e94dabe8394ee65"
+"md5": "260a53b73c8dc2c1874cc2845c8d6c97"
 }
 
 [deps]
 
-source_file="res://assets/tronco/casca_tronco_tripo_normal.jpg"
-dest_files=["res://.godot/imported/casca_tronco_tripo_normal.jpg-d86bd238ff7369e4cbdede5a3ab81e4d.ctex"]
+source_file="res://assets/casa/lanterna_Color.jpg"
+dest_files=["res://.godot/imported/lanterna_Color.jpg-3407229fdba7dddcdb69704534ef8494.ctex"]
 
 [params]
 
