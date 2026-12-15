@@ -317,7 +317,7 @@ func try_move(nx: float, nz: float) -> bool:
 		else:
 			r = wi if r0 <= (wi + wo) / 2.0 else wo
 	nx = r * sin(a * Rules.D); nz = r * cos(a * Rules.D)
-	if r > Rules.RW + 6:
+	if r > Rules.RW + 0.3:
 		var v := tree_push(nx, nz); nx = v.x; nz = v.y
 	if drv.mode == "walk":
 		var v := car_push(nx, nz); nx = v.x; nz = v.y

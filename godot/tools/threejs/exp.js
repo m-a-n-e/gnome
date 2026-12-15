@@ -15,7 +15,7 @@ window.__dump = (() => {
   function matDesc(m, o) {
     const s = src(m);
     let kind = 'std';
-    if (m === X.trunkMat) kind = 'trunk';
+    if (m === X.trunkMat || /cutColor/.test(s)) kind = 'trunk';
     else if (/vCutW/.test(s)) kind = 'cutclip';
     else if (/instanceMatrix\[3\]/.test(s) && m.clippingPlanes && m.clippingPlanes.length) kind = 'tree';
     else if (/instanceMatrix\[3\]/.test(s)) kind = 'grass';

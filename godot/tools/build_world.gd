@@ -150,10 +150,17 @@ func _own(n: Node) -> void:
 	for c in n.get_children():
 		_own(c)
 
-const NAMES := {0: "Chao", 1: "ChaoDistante", 2: "Tronco", 3: "MusgoDoTopo", 4: "ArcoDaPorta", 5: "PlacasDeCasca", 6: "PostePortaLuz",
-	7: "RaizesEPostePorta", 8: "PedrasDaEntrada", 30: "Pedrinhas", 31: "FloresHastes", 32: "FloresPetalas", 49: "TerraDoCaminho",
-	50: "PostesDoCaminho", 51: "PostesDoCaminhoLuz", 60: "PisoInterno", 61: "PosteCentralELanternas", 62: "LanternasInternasLuz"}
-const TREE_NAMES := ["Carvalho", "Betula", "Choupo", "Cerejeira", "Bordo"]
+# objetos sem nome, na ordem em que o gerador cria (os novos da casca já vêm com nome)
+const UNNAMED := ["Chao", "ChaoDistante", "TroncoInterior", "ArcoDaPorta", "PostePortaLuz", "PostePorta", "PedrasDaEntrada",
+	"Cogumelos0", "Cogumelos1", "Cogumelos2", "Cogumelos3", "Cogumelos4", "Cogumelos5", "Cogumelos6", "Cogumelos7", "Cogumelos8", "Cogumelos9", "Cogumelos10", "Cogumelos11", "Cogumelos12",
+	"PedrasDoCaminho0", "PedrasDoCaminho1", "PedrasDoCaminho2", "PedrasDoCaminho3", "PedrasDoCaminho4", "PedrasDoCaminho5", "PedrasDoCaminho6", "PedrasDoCaminho7",
+	"Pedrinhas", "FloresHastes", "FloresPetalas",
+	"ArvoreGigante0", "ArvoreGigante1", "ArvoreGigante2", "ArvoreGigante3", "ArvoreGigante4", "ArvoreGigante5",
+	"CarvalhoPerto", "CarvalhoLonge", "BetulaPerto", "BetulaLonge", "ChoupoPerto", "ChoupoLonge", "CerejeiraPerto", "CerejeiraLonge", "BordoPerto", "BordoLonge",
+	"TerraDoCaminho", "PostesDoCaminho", "PostesDoCaminhoLuz", "PisoInterno", "PosteCentralELanternas", "LanternasInternasLuz"]
+const GROUPS := {"Chao": "Terreno", "Pedrinhas": "Terreno", "Flores": "Terreno", "Cogumelos": "Cogumelos", "PedrasDo": "Caminho", "TerraDo": "Caminho",
+	"PostesDo": "Caminho", "Arvore": "Arvores", "Carvalho": "Arvores", "Betula": "Arvores", "Choupo": "Arvores", "Cerejeira": "Arvores", "Bordo": "Arvores",
+	"Piso": "Casa/Interior", "PosteCentral": "Casa/Interior", "LanternasInternas": "Casa/Interior"}
 
 func build_world() -> void:
 	wroot = Node3D.new()
@@ -168,7 +175,8 @@ func build_world() -> void:
 	var g_trees := group(wroot, "Arvores")
 	var g_lights := group(wroot, "Luzes")
 	var objs: Array = meta.objects
-	var wall_i := 0; var mush_i := 0; var stone_i := 0; var giant_i := 0; var tree_i := 0
+	var wall_i := 0; var unnamed_i := 0
+	var nodes := {"Terreno": g_ground, "Casa": g_house, "Casa/Interior": g_inside, "Cogumelos": g_mush, "Caminho": g_path, "Arvores": g_trees}
 	for i in objs.size():
 		var o: Dictionary = objs[i]
 		match o.cls:
@@ -187,28 +195,14 @@ func build_world() -> void:
 				g.add_child(n)
 				put(g_wall, g)
 				continue
-		var name: String = NAMES.get(i, "")
-		var parent: Node = wroot
-		if o.mat.kind == "tree":
-			name = TREE_NAMES[tree_i / 2] + ("Perto" if tree_i % 2 == 0 else "Longe"); tree_i += 1; parent = g_trees
-		elif o.mat.kind == "treeclip" and int(o.geo.count) > 50000:
-			name = "ArvoreGigante%d" % giant_i; giant_i += 1; parent = g_trees
-		elif i >= 9 and i <= 21:
-			name = "Cogumelos%d" % mush_i; mush_i += 1; parent = g_mush
-		elif i >= 22 and i <= 29:
-			name = "PedrasDoCaminho%d" % stone_i; stone_i += 1; parent = g_path
-		elif i in [30, 31, 32]:
-			parent = g_ground
-		elif i in [0, 1]:
-			parent = g_ground
-		elif i in [49, 50, 51]:
-			parent = g_path
-		elif i in [60, 61, 62]:
-			parent = g_inside
-		else:
-			parent = g_house
-		if name == "": name = "Objeto%d" % i
+		var name: String = o.name
+		if name == "":
+			name = UNNAMED[unnamed_i]; unnamed_i += 1
+		var parent: Node = g_house
+		for k in GROUPS:
+			if name.begins_with(k): parent = nodes[GROUPS[k]]
 		put(parent, node(o, name))
+	assert(unnamed_i == UNNAMED.size(), "objetos sem nome: %d (esperado %d)" % [unnamed_i, UNNAMED.size()])
 	# porta: dobradiça + folha
 	var D: Dictionary = meta.door
 	var door := Node3D.new(); door.name = "Porta"
