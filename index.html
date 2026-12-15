@@ -797,12 +797,12 @@ function carPush(x,z){const S=CAR.S;for(const [cx,cz] of carCircles(S.x,S.z,S.ya
 
 /* ---------- interior: piso, poste, lanternas ---------- */
 {const b=new Bld();for(let x=-RW;x<RW;x+=.55){const h=Math.sqrt(Math.max(0,(RW+.05)**2-Math.max(x*x,(x+.55)**2)));if(h>.1)b.put(new THREE.BoxGeometry(.53,.22,2*h).translate(x+.275,-.11,0),['#b07f50','#9a6a42','#a8764b'][(rnd()*3)|0],.03)}mesh(b,vmat(),false)}
-const lamps=[[300,2.4],[235,5.6],[130,9.1]];
+const lamps=[[DA-45,2.4],[DA+45,5.3],[DA+40,9.0]];
 {const b=new Bld(),gl=new Bld();
- b.put(new THREE.CylinderGeometry(RC,RC+.04,HW-.3,8).translate(0,(HW-.3)/2,0),'#8a5a36',.03).put(new THREE.CylinderGeometry(RC+.02,.62,.55,8).translate(0,.27,0),'#7a4f30');
- for(let y=1.2;y<HW-.5;y+=1.8)b.put(new THREE.CylinderGeometry(RC+.05,RC+.05,.09,8).translate(0,y,0),'#3a3836',.02);
- b.put(new THREE.ConeGeometry(.5,.7,8).translate(0,HW+.05,0),'#6b4429').put(new THREE.CylinderGeometry(.55,.55,.1,8).translate(0,HW-.32,0),'#3a3836');
- for(const [a,y] of lamps){const top=at(a,1.05,y+.75);b.beam(at(a,RC,y+.75),top,.06,.05,'#3a3836',5).beam(at(a,RC,y+.35),at(a,.75,y+.75),.04,.04,'#3a3836',4);
+ {const nb=new Bld();nb.put(new THREE.CylinderGeometry(RC,RC+.04,HW-.3,8).translate(0,(HW-.3)/2,0),'#8a5a36',.03).put(new THREE.CylinderGeometry(RC+.02,.62,.55,8).translate(0,.27,0),'#7a4f30');
+ for(let y=1.2;y<HW-.5;y+=1.8)nb.put(new THREE.CylinderGeometry(RC+.05,RC+.05,.09,8).translate(0,y,0),'#3a3836',.02);
+ nb.put(new THREE.ConeGeometry(.5,.7,8).translate(0,HW+.05,0),'#6b4429').put(new THREE.CylinderGeometry(.55,.55,.1,8).translate(0,HW-.32,0),'#3a3836')}  /* poste central removido */
+ for(const [a,y] of lamps){const top=at(a,RW-.85,y+.75);b.beam(at(a,RW-.02,y+.75),top,.06,.05,'#3a3836',5).beam(at(a,RW-.02,y+.3),at(a,RW-.45,y+.75),.04,.04,'#3a3836',4);
   b.beam(top,top.clone().setY(y+.32),.015,.015,'#3a3836',3).put(new THREE.ConeGeometry(.26,.2,6).translate(top.x,y+.3,top.z),'#2f2d2b').put(new THREE.CylinderGeometry(.18,.18,.06,6).translate(top.x,y-.08,top.z),'#2f2d2b');
   gl.put(new THREE.CylinderGeometry(.15,.17,.34,6).translate(top.x,y+.12,top.z),'#ffd890',.02);
   const l=new THREE.PointLight('#ffa552',6,9,1.5);l.position.set(top.x,y+.1,top.z);scene.add(l)}
@@ -860,8 +860,7 @@ function stair(name,a0,a1,y0,y1){const b=new Bld(),n=Math.round((y1-y0)/.2),da=(
  const pts=[],m=Math.ceil((a1-a0)/7);for(let k=0;k<=m;k++){const u=a0+(a1-a0)*k/m;pts.push(at(u,RS-.1,y0+(y1-y0)*(u-a0)/(a1-a0)))}rail(b,pts);
  /* corrimão do lado de dentro, junto do poste central */
  const ipt=[],mi=Math.ceil((a1-a0)/9);for(let k=0;k<=mi;k++){const u=a0+(a1-a0)*k/mi;ipt.push(at(u,RC+.55,y0+(y1-y0)*(u-a0)/(a1-a0)))}rail(b,ipt);
- const __s=seed,nb=new Bld();stairNew(nb,a0,a1,y0,y1,n,da,rise);seed=__s;
- const bl=block(name,nb);surfaces.push({a0,len:a1-a0,r1:RS,block:bl,h:d=>y0+rise*Math.min(n,Math.floor(d/da)+1),under:h=>h<=1.6?0:h-.34})}
+ /* (escada antiga em caracol: só mantém o sorteio do resto do mundo) */}
 function floor(name,a0,a1,y,radial){const b=new Bld();
  for(let a=a0;a<a1-.01;a+=7.5)b.sector(a,Math.min(a+7.5,a1),RC,RP,y-.13,y,((a-a0)/7.5|0)%2?'#b07f50':'#a2714a',.04);
  for(let a=a0+3;a<a1-2;a+=15)b.sector(a,a+1.6,RC,RP-.1,y-.38,y-.13,'#6b4429',.03);
@@ -869,9 +868,79 @@ function floor(name,a0,a1,y,radial){const b=new Bld();
  for(let a=a0+8;a<a1-4;a+=22)b.beam(at(a,RC,y-1.8),at(a,RP-.5,y-.36),.11,.09,'#6b4429',5);
  const arc=[],m=Math.ceil((a1-a0)/7);for(let k=0;k<=m;k++)arc.push(at(a0+(a1-a0)*k/m,RP-.1,y));rail(b,arc);
  for(const [a,r0] of radial){const p=[];for(let r=r0;r<RP-.05;r+=.6)p.push(at(a,r,y));p.push(at(a,RP-.1,y));rail(b,p)}
- const __s=seed,nb=new Bld();floorNew(nb,a0,a1,y,radial);seed=__s;
- const bl=block(name,nb);surfaces.push({a0,len:a1-a0,r1:RP,block:bl,h:()=>y,under:h=>h-.38})}
+ /* (andar antigo: só mantém o sorteio) */}
 stair('escada 1',0,150,0,LV);floor('andar 1',150,270,LV,[]);stair('escada 2',270,420,LV,2*LV);floor('andar 2',60,200,2*LV,[[199,RC+.55]]);
+/* ---------- interior novo: escadas coladas na parede e dois mezaninos do lado da porta (sem poste no meio) ----------
+   Tudo do lado da porta: a câmera de dentro fica sempre a 121° ou mais da porta, então o corte nunca fatia a escada. */
+const SR0=RW-1.25,SR1=RW-.02,MEZ_C=.4,ST_N=18,ST_SPAN=60,ST_DA=ST_SPAN/ST_N;
+const DIRD=new V3(Math.sin(DA*D),0,Math.cos(DA*D)),SIDE=new V3(DIRD.z,0,-DIRD.x);
+const IN_LAYOUT=[ /* escada: começa em a0 e sobe no sentido sgn; mezanino: corda a MEZ_C do centro, com o vão da escada de baixo */
+ {name:'escada 1',kind:'stair',a0:DA+18,sgn:1,y0:0,y1:LV},
+ {name:'mezanino 1',kind:'floor',y:LV,hole:[16,18+ST_SPAN-ST_DA]},
+ {name:'escada 2',kind:'stair',a0:DA-18,sgn:-1,y0:LV,y1:2*LV},
+ {name:'mezanino 2',kind:'floor',y:2*LV,hole:[-(18+ST_SPAN-ST_DA),-16]}];
+/* pertence à superfície? m encolhe a área (para o gnomo não passar do corrimão) */
+function inSurf(s,x,z,m=0){const r=Math.hypot(x,z),a=(Math.atan2(x,z)/D+360)%360;
+ if(s.kind==='stair'){const d=((s.sgn*(a-s.a0))%360+360)%360;return d<=ST_SPAN-(m>0?.5:0)&&r>=SR0+m&&r<=SR1+.4}
+ if(x*DIRD.x+z*DIRD.z<MEZ_C+m||r>RW+.4)return false;
+ const dd=angDiff(a,DA);let h0=s.hole[0],h1=s.hole[1];if(m>0){if(Math.abs(h0)<Math.abs(h1))h0-=2;else h1+=2}return !(r>=SR0-.05-m&&dd>=h0&&dd<=h1)}
+function surfD(s,x,z){const a=(Math.atan2(x,z)/D+360)%360;return ((s.sgn*(a-s.a0))%360+360)%360}
+function stairWall(b,s){const {a0,sgn,y0,y1}=s,rise=(y1-y0)/ST_N,ang=d=>a0+sgn*d,line=d=>y0+(y1-y0)*d/ST_SPAN,qs=[],Q=(v,c)=>qs.push({v,c});
+ for(let i=0;i<ST_N;i++){const d0=ST_DA*i,d1=ST_DA*(i+1),y=y0+rise*(i+1),c=PLK[i%3],lo=Math.min(ang(d0-.25*sgn*0-.25*(sgn>0?1:0)),ang(d1)),hi=Math.max(ang(d0),ang(d1));
+  const u0=Math.min(ang(d0),ang(d1)),u1=Math.max(ang(d0),ang(d1)),f=sgn>0?u0:u1;  /* f: lado da frente (de onde se sobe) */
+  b.sector(u0-.2,u1+.2,SR0,SR1,y-.09,y,'#'+c.getHexString(),.02);
+  b.sector(sgn>0?f-.2:f-1.1,sgn>0?f+1.1:f+.2,SR0-.02,SR1,y-.11,y+.008,'#'+c.clone().multiplyScalar(.9).getHexString(),.02);
+  b.sector(sgn>0?f-.15:f-.05,sgn>0?f+.05:f+.15,SR0+.01,SR1,Math.max(y0,y-rise-.09),y-.09,'#7d5534',.03)}
+ /* fundo, longarina de dentro e enchimento até o chão de baixo (a escada é maciça contra a parede) */
+ const m=Math.ceil(ST_SPAN/3);
+ for(let k=0;k<m;k++){const d0=ST_SPAN*k/m,d1=ST_SPAN*(k+1)/m,A0=ang(d0),A1=ang(d1),b0=Math.max(y0,line(d0)-.3),b1=Math.max(y0,line(d1)-.3),t0=line(d0)+rise+.12,t1=line(d1)+rise+.12;
+  const soff=new THREE.Color('#7a5232').multiplyScalar(1+.04*Math.sin(k*1.7)),str=new THREE.Color('#5a3b23'),R=SR0-.06;
+  Q([at(A0,R,b0),at(A1,R,b1),at(A1,SR1,b1),at(A0,SR1,b0)],soff);
+  Q([at(A0,R,Math.max(y0,b0-.02)),at(A1,R,Math.max(y0,b1-.02)),at(A1,R,t1),at(A0,R,t0)],str);  /* longarina */
+  if(b0>y0+.05)Q([at(A0,R+.01,y0),at(A1,R+.01,y0),at(A1,R+.01,b1),at(A0,R+.01,b0)],new THREE.Color(k%2?'#94653f':'#8a5c38'));  /* painel de tábuas até o chão */
+  Q([at(A0,R,t0),at(A1,R,t1),at(A1,R+.12,t1),at(A0,R+.12,t0)],str.clone().multiplyScalar(1.15));
+  Q([at(A0,R+.12,b0),at(A1,R+.12,b1),at(A1,R+.12,t1),at(A0,R+.12,t0)],str.clone().multiplyScalar(.85));
+  /* tábuas verticais no painel de baixo */
+  }
+ b.list.push(quadGeo(qs));
+ /* corrimão só do lado de dentro, um balaústre por degrau */
+ const R=SR0+.1,pts=[],tops=[];pts.push(at(ang(.8),R,y0+rise));tops.push(at(ang(.8),R,y0+rise+.95));
+ for(let i=0;i<ST_N;i++){const d=ST_DA*(i+.5),y=y0+rise*(i+1);pts.push(at(ang(d),R,y));tops.push(at(ang(d),R,line(d)+rise*.5+.95))}
+ pts.push(at(ang(ST_SPAN-.8),R,y1));tops.push(at(ang(ST_SPAN-.8),R,y1+.95));railNew(b,pts,tops,1)}
+function mezzanine(b,s){const y=s.y,T=.22,qs=[],Q=(v,c)=>qs.push({v,c});
+ const P=(x,z,yy)=>new V3(0,yy,0).addScaledVector(SIDE,x).addScaledVector(DIRD,z);
+ const inside=(x,z)=>{const p=P(x,z,0);return inSurf(s,p.x,p.z,0)};
+ /* tábuas paralelas à borda, cortadas no círculo e no vão da escada */
+ let row=0;for(let z=MEZ_C;z<RW;z+=.42,row++){const zz=Math.min(z+.4,RW),hw=Math.sqrt(Math.max(0,RW*RW-z*z));let x=-hw,start=null;
+  const col=new THREE.Color(['#b07f50','#a2714a','#a8764b'][row%3]);
+  for(;x<=hw+.1;x+=.1){const ok=x<=hw&&inside(x,z+.2)&&inside(x,Math.min(zz,z+.38));
+   if(ok&&start===null)start=x;
+   if((!ok||x>hw)&&start!==null){const x0=start,x1=x-.1;if(x1-x0>.08){const c=col.clone().multiplyScalar(1+.05*Math.sin(row*2.3+x0));
+     Q([P(x0,z+.01,y),P(x1,z+.01,y),P(x1,zz-.01,y),P(x0,zz-.01,y)],c);
+     Q([P(x0,z+.01,y-T),P(x1,z+.01,y-T),P(x1,zz-.01,y-T),P(x0,zz-.01,y-T)],new THREE.Color('#7a5232'))}
+    start=null}}}
+ /* viga da borda (corda) e mãos-francesas presas na parede */
+ const hw=Math.sqrt(RW*RW-MEZ_C*MEZ_C),bc=new THREE.Color('#5a3b23');
+ Q([P(-hw,MEZ_C-.08,y+.06),P(hw,MEZ_C-.08,y+.06),P(hw,MEZ_C-.08,y-.42),P(-hw,MEZ_C-.08,y-.42)],bc);
+ Q([P(-hw,MEZ_C-.08,y-.42),P(hw,MEZ_C-.08,y-.42),P(hw,MEZ_C+.12,y-.42),P(-hw,MEZ_C+.12,y-.42)],bc.clone().multiplyScalar(.8));
+ Q([P(-hw,MEZ_C-.08,y+.06),P(hw,MEZ_C-.08,y+.06),P(hw,MEZ_C+.04,y+.06),P(-hw,MEZ_C+.04,y+.06)],bc.clone().multiplyScalar(1.2));
+ b.list.push(quadGeo(qs));
+ for(const sx of [-1,1]){const xw=sx*(hw-.15);b.beam(P(xw,MEZ_C+.1,y-1.6),P(xw*.82,MEZ_C+.1,y-.4),.09,.08,'#6b4429',5)}
+ for(const da of [-55,-25,25,55]){const a=DA+da;if(angDiff(a,DA)>=s.hole[0]-3&&angDiff(a,DA)<=s.hole[1]+3)continue;b.beam(at(a,RW-.05,y-1.5),at(a,RW-1.1,y-.3),.08,.07,'#6b4429',5)}
+ /* corrimão na borda */
+ const cp=[];for(let x=-hw+.25;x<=hw-.25+1e-6;x+=(2*hw-.5)/18)cp.push(P(x,MEZ_C+.08,y));railNew(b,cp,cp.map(p=>p.clone().setY(y+.95)),1);
+ /* corrimão em volta do vão da escada (o lado de cima fica aberto: é a saída) */
+ const h0=s.hole[0],h1=s.hole[1],Rr=SR0-.1,ap=[];const nA=Math.ceil((h1-h0)/4);for(let k=0;k<=nA;k++)ap.push(at(DA+h0+(h1-h0)*k/nA,Rr,y));
+ const lowEnd=s.name==='mezanino 1'?h0:h1; /* a ponta baixa da escada é a que fica perto da porta */
+ const rp=[];for(let r=Rr;r<=SR1-.1+1e-6;r+=.4)rp.push(at(DA+lowEnd,r,y));
+ if(lowEnd===h0){railNew(b,[...rp].reverse().concat(ap.slice(1)),[...rp].reverse().concat(ap.slice(1)).map(p=>p.clone().setY(y+.95)),1)}
+ else{railNew(b,ap.concat(rp.slice(1)),ap.concat(rp.slice(1)).map(p=>p.clone().setY(y+.95)),1)}}
+{const __s=seed;
+ for(const s of IN_LAYOUT){const b=new Bld();if(s.kind==='stair')stairWall(b,s);else mezzanine(b,s);const bl=block(s.name,b);s.block=bl;
+  const rise=s.kind==='stair'?(s.y1-s.y0)/ST_N:0;
+  surfaces.push(Object.assign(s,{h:s.kind==='stair'?(d=>s.y0+rise*Math.min(ST_N,Math.floor(d/ST_DA)+1)):(()=>s.y),under:s.kind==='stair'?(()=>s.y0):(h=>h-.42)}))}
+ seed=__s}
+
 
 /* ---------- janelas e orelhas-de-pau: somem suaves quando o corte passa ---------- */
 const wallItems=[];
@@ -883,7 +952,7 @@ function clipByCut(m){m.onBeforeCompile=s=>{s.uniforms.cutYaw=cutYaw;s.uniforms.
  s.fragmentShader='uniform float cutYaw,cutAmt;varying vec3 vCutW;\n'+s.fragmentShader.replace('void main() {',`void main() {
   float ca=atan(vCutW.x,vCutW.z),cd=abs(atan(sin(ca-cutYaw),cos(ca-cutYaw)));
   if(vCutW.y>mix(${CUT_HIGH.toFixed(3)},mix(${CUT_LOW.toFixed(3)},${CUT_HIGH.toFixed(3)},smoothstep(${CUT_A.toFixed(3)},${CUT_B.toFixed(3)},cd)),cutAmt)) discard;`)}}
-for(const [a,y] of [[35,2.3],[215,5.4],[330,7.6],[110,9]])wallItem(a,y,1,g=>{const b=new Bld();
+for(const [a,y] of [[250,2.3],[215,5.4],[330,9.0],[110,9]])wallItem(a,y,1,g=>{const b=new Bld();
  b.put(new THREE.TorusGeometry(.86,.15,5,8).rotateZ(Math.PI/8).translate(0,0,.08),'#c49466').put(new THREE.BoxGeometry(1.7,.09,.08).translate(0,0,.12),'#6b4429').put(new THREE.BoxGeometry(.09,1.7,.08).translate(0,0,.12),'#6b4429').put(new THREE.BoxGeometry(1.2,.12,.3).translate(0,-.95,.12),'#a8764b');
  g.add(new THREE.Mesh(b.geo(),vmat()));const gl=new THREE.Mesh(new THREE.CircleGeometry(.8,8).rotateZ(Math.PI/8).translate(0,0,.04),new THREE.MeshStandardMaterial({color:'#d9f59a',emissive:'#b8dd6a',emissiveIntensity:.9,flatShading:true}));g.add(gl)});
 for(const [a,y] of [[80,4.4],[175,1.8],[255,8.6],[5,3.2],[290,1.4]])wallItem(a,y,1,g=>{const b=new Bld();
@@ -917,13 +986,13 @@ const START={x:at(330,3,0).x,y:0,z:at(330,3,0).z};
 const P={...START,vy:0,ground:true,face:0};
 const polar=(x,z)=>[Math.hypot(x,z),(Math.atan2(x,z)/D+360)%360];
 function heights(x,z){const [r,a]=polar(x,z),out=[{h:r<Rout(a)-.2?0:(Math.abs(angDiff(a,DA))<DHALF+3&&r<Rout(a)+1.05)?.04:(Math.abs(angDiff(a,DA))<DHALF+6&&r<Rout(a)+1.8)?-.12:groundY(x,z),u:-1,s:null}];
- for(const s of surfaces){const d=(a-s.a0%360+720)%360;if(d<=s.len&&r<=s.r1){const h=s.h(d);out.push({h,u:s.under(h),s})}}return out}
+ for(const s of surfaces){if(inSurf(s,x,z)){const h=s.h(s.kind==='stair'?surfD(s,x,z):0);out.push({h,u:s.under(h),s})}}return out}
 const support=(x,z,y)=>{const hs=heights(x,z),ok=hs.filter(f=>f.h<=y+STEP);return ok.length?ok.reduce((a,b)=>b.h>a.h?b:a):hs[0]};
 const floorAt=(x,z,y)=>support(x,z,y).h;
 const blocked=(x,z,y)=>heights(x,z).some(f=>f.s&&f.h>y+STEP&&f.u<y+TALL);
 function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
- const on=P.ground&&P.y>.3?support(P.x,P.z,P.y).s:null;if(on)r=Math.min(on.r1-.5,r);
- r=Math.max(RC+RAD+.05,Math.min(75,r));
+ const on=P.ground&&P.y>.3?support(P.x,P.z,P.y).s:null;
+ r=Math.max(.001,Math.min(75,r));
  const wi=RW-.55,wo=Rout(a)+RAD;
  if(r>wi&&r<wo){const pass=doorAng/OPEN>.8&&P.y<1;
   if(pass&&inDoorAng(a,r)){}
@@ -931,6 +1000,7 @@ function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
   else r=r0<=(wi+wo)/2?wi:wo}
  nx=r*Math.sin(a*D);nz=r*Math.cos(a*D);
  if(r>RW+6)[nx,nz]=treePush(nx,nz);
+ if(on&&!surfaces.some(s=>inSurf(s,nx,nz,.32)&&Math.abs(s.h(s.kind==='stair'?surfD(s,nx,nz):0)-P.y)<=STEP+.05))return false;
  if(drv.mode==='walk')[nx,nz]=carPush(nx,nz);
  const dx=nx-P.x,dz=nz-P.z,l=Math.hypot(dx,dz)||1;
  if(blocked(nx+dx/l*.25,nz+dz/l*.25,P.y))return false;

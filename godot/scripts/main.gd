@@ -203,8 +203,16 @@ func setup_surfaces() -> void:
 	for n in world.get_node("Casa/Interior/Blocos").get_children():
 		bnodes[n.get_meta("block_name")] = n
 	var i := 0
-	for spec in [["escada 1", 0.0, 150.0, 0.0, Rules.LV], ["andar 1", 150.0, 270.0, Rules.LV, Rules.LV], ["escada 2", 270.0, 420.0, Rules.LV, 2 * Rules.LV], ["andar 2", 60.0, 200.0, 2 * Rules.LV, 2 * Rules.LV]]:
-		var mi: MeshInstance3D = bnodes[spec[0]]
+	# escadas coladas na parede e mezaninos do lado da porta (mesmo desenho do gerador)
+	var hole_end := 18.0 + ST_SPAN - ST_SPAN / ST_N
+	var layout := [
+		{name = "escada 1", stair = true, a0 = Rules.DA + 18.0, sgn = 1.0, y0 = 0.0, y1 = Rules.LV},
+		{name = "mezanino 1", stair = false, y0 = Rules.LV, hole = [16.0, hole_end]},
+		{name = "escada 2", stair = true, a0 = Rules.DA - 18.0, sgn = -1.0, y0 = Rules.LV, y1 = 2 * Rules.LV},
+		{name = "mezanino 2", stair = false, y0 = 2 * Rules.LV, hole = [-hole_end, -16.0]}]
+	for spec in layout:
+		if not bnodes.has(spec.name): continue
+		var mi: MeshInstance3D = bnodes[spec.name]
 		var opaque: ShaderMaterial = mi.material_override
 		var fade := ShaderMaterial.new()
 		fade.shader = load("res://shaders/block_fade.gdshader")
@@ -220,15 +228,40 @@ func setup_surfaces() -> void:
 		cs.shape = shape
 		body.add_child(cs)
 		mi.add_child(body)
-		var bl := {name = spec[0], mesh = mi, opaque = opaque, fade = fade, op = 1.0, hold = 0.0, layer = 1 << (i + 1)}
+		var bl := {name = spec.name, mesh = mi, opaque = opaque, fade = fade, op = 1.0, hold = 0.0, layer = 1 << (i + 1)}
 		blocks.append(bl)
-		var a0: float = spec[1]; var a1: float = spec[2]; var y0: float = spec[3]; var y1: float = spec[4]
-		if spec[0].begins_with("escada"):
-			var n := roundi((y1 - y0) / 0.2)
-			surfaces.append({a0 = a0, len = a1 - a0, r1 = Rules.RS, block = bl, stair = true, y0 = y0, n = n, da = (a1 - a0) / n, rise = (y1 - y0) / n})
-		else:
-			surfaces.append({a0 = a0, len = a1 - a0, r1 = Rules.RP, block = bl, stair = false, y0 = y0})
+		var sf: Dictionary = spec.duplicate()
+		sf.block = bl
+		if sf.stair:
+			sf.n = ST_N; sf.da = ST_SPAN / ST_N; sf.rise = (sf.y1 - sf.y0) / ST_N
+		surfaces.append(sf)
 		i += 1
+
+const SR0 := Rules.RW - 1.25
+const SR1 := Rules.RW - 0.02
+const MEZ_C := 0.4
+const ST_N := 18
+const ST_SPAN := 60.0
+
+func surf_d(s: Dictionary, a: float) -> float:
+	return fposmod(s.sgn * (a - s.a0), 360.0)
+
+# o ponto está na superfície? m encolhe a área (para o gnomo não passar do corrimão)
+func in_surf(s: Dictionary, x: float, z: float, m := 0.0) -> bool:
+	var r := Vector2(x, z).length(); var a := fposmod(atan2(x, z) / Rules.D, 360.0)
+	if s.stair:
+		return surf_d(s, a) <= ST_SPAN - (0.5 if m > 0.0 else 0.0) and r >= SR0 + m and r <= SR1 + 0.4
+	var dir := Vector2(sin(Rules.DA * Rules.D), cos(Rules.DA * Rules.D))
+	if Vector2(x, z).dot(dir) < MEZ_C + m or r > Rules.RW + 0.4: return false
+	var dd := Rules.ang_diff(a, Rules.DA)
+	var h0: float = s.hole[0]; var h1: float = s.hole[1]
+	if m > 0.0:   # a ponta perto da porta ganha folga; a outra é a saída da escada
+		if absf(h0) < absf(h1): h0 -= 2.0
+		else: h1 += 2.0
+	return not (r >= SR0 - 0.05 - m and dd >= h0 and dd <= h1)
+
+func surf_h_at(s: Dictionary, x: float, z: float) -> float:
+	return surf_h(s, surf_d(s, fposmod(atan2(x, z) / Rules.D, 360.0)) if s.stair else 0.0)
 
 func surf_h(s: Dictionary, d: float) -> float:
 	if s.stair:
@@ -237,8 +270,8 @@ func surf_h(s: Dictionary, d: float) -> float:
 
 func surf_under(s: Dictionary, h: float) -> float:
 	if s.stair:
-		return 0.0 if h <= 1.6 else h - 0.34
-	return h - 0.38
+		return s.y0   # escada maciça contra a parede
+	return h - 0.42
 
 func add_tree_collider(x: float, z: float, r: float, c: float, top: float) -> void:
 	var key := Vector2i(floori(x / Rules.TG), floori(z / Rules.TG))
@@ -274,9 +307,8 @@ func heights(x: float, z: float) -> Array:
 	else: base = Rules.ground_y(x, z)
 	var out := [{h = base, u = -1.0, s = null}]
 	for s in surfaces:
-		var d := fposmod(a - fmod(s.a0, 360.0), 360.0)
-		if d <= s.len and r <= s.r1:
-			var h := surf_h(s, d)
+		if in_surf(s, x, z):
+			var h := surf_h_at(s, x, z)
 			out.append({h = h, u = surf_under(s, h), s = s})
 	return out
 
@@ -304,8 +336,7 @@ func try_move(nx: float, nz: float) -> bool:
 	var pa := Rules.polar(nx, nz); var r := pa.x; var a := pa.y
 	var r0 := Vector2(P.x, P.z).length()
 	var on = support(P.x, P.z, P.y).s if (P.ground and P.y > 0.3) else null
-	if on != null: r = minf(on.r1 - 0.5, r)
-	r = maxf(Rules.RC + Rules.RAD + 0.05, minf(75.0, r))
+	r = maxf(0.001, minf(75.0, r))
 	var wi := Rules.RW - 0.55; var wo := Rules.rout(a) + Rules.RAD
 	if r > wi and r < wo:
 		var pass_: bool = door_ang / OPEN > 0.8 and P.y < 1.0
@@ -319,6 +350,13 @@ func try_move(nx: float, nz: float) -> bool:
 	nx = r * sin(a * Rules.D); nz = r * cos(a * Rules.D)
 	if r > Rules.RW + 0.3:
 		var v := tree_push(nx, nz); nx = v.x; nz = v.y
+	# no alto (escada/mezanino) só anda para onde ainda há piso na mesma altura: o corrimão segura
+	if on != null:
+		var ok := false
+		for s in surfaces:
+			if in_surf(s, nx, nz, 0.32) and absf(surf_h_at(s, nx, nz) - P.y) <= Rules.STEP + 0.05:
+				ok = true; break
+		if not ok: return false
 	if drv.mode == "walk":
 		var v := car_push(nx, nz); nx = v.x; nz = v.y
 	var dx: float = nx - P.x; var dz: float = nz - P.z; var l := sqrt(dx * dx + dz * dz)

@@ -93,6 +93,29 @@ func run() -> void:
 			main.out_yaw = v[2] * Rules.D; main.out_pitch = v[3]; main.out_dist = v[4]; main.last_look = main.ttime
 			sim(1.5); await shot("arvore%d" % k); k += 1
 		main.P.x = 0; main.P.z = 3; main.P.y = 0; sim(4.0); await shot("arvore_dentro")
+	elif sc == "subir":
+		main.hour = 10.0
+		var route := []
+		route.append([Rules.DA + 10.0, 3.0]); route.append([Rules.DA + 16.0, 4.9])
+		for k in range(0, 21): route.append([Rules.DA + 18.0 + k * 3.0, 4.9])
+		route.append([Rules.DA + 76.0, 3.6]); route.append([Rules.DA + 40.0, 2.6]); route.append([Rules.DA - 10.0, 3.0]); route.append([Rules.DA - 16.0, 4.9])
+		for k in range(0, 21): route.append([Rules.DA - 18.0 - k * 3.0, 4.9])
+		route.append([Rules.DA - 76.0, 3.6]); route.append([Rules.DA - 30.0, 2.4])
+		place(Rules.DA + 180.0, 1.0); sim(0.5)
+		var k := 0
+		for w in route:
+			var p := Rules.at(w[0], w[1], 0)
+			for i in 240:
+				var d := Vector2(p.x - main.P.x, p.z - main.P.z)
+				if d.length() < 0.25: break
+				d = d.normalized() * 3.0 / 60.0
+				main.try_move(main.P.x + d.x, main.P.z + d.y); main.P.face = atan2(d.x, d.y)
+				main.step(1.0 / 60.0)
+			var pa := Rules.polar(main.P.x, main.P.z)
+			print("alvo %.0f/%.1f -> ang %.1f r %.2f y %.2f" % [Rules.ang_diff(w[0], Rules.DA), w[1], Rules.ang_diff(pa.y, Rules.DA), pa.x, main.P.y])
+			if k in [10, 23, 35, 49]:
+				main.view(); await shot("subir%d" % k)
+			k += 1
 	elif sc == "moldura":
 		main.hour = 10.5
 		var vs := [[334.0, 10.5, 334.0, 0.18, 5.5], [320.0, 10.0, 318.0, 0.1, 6.0], [334.0, 4.6, 154.0, 0.2, 3.0]]
