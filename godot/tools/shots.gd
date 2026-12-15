@@ -93,6 +93,14 @@ func run() -> void:
 			main.out_yaw = v[2] * Rules.D; main.out_pitch = v[3]; main.out_dist = v[4]; main.last_look = main.ttime
 			sim(1.5); await shot("arvore%d" % k); k += 1
 		main.P.x = 0; main.P.z = 3; main.P.y = 0; sim(4.0); await shot("arvore_dentro")
+	elif sc == "moldura":
+		main.hour = 10.5
+		var vs := [[334.0, 10.5, 334.0, 0.18, 5.5], [320.0, 10.0, 318.0, 0.1, 6.0], [334.0, 4.6, 154.0, 0.2, 3.0]]
+		var k := 0
+		for v in vs:
+			place(v[0], v[1]); sim(1.0)
+			main.out_yaw = v[2] * Rules.D; main.out_pitch = v[3]; main.out_dist = v[4]; main.last_look = main.ttime
+			sim(1.5); await shot("moldura%d" % k); k += 1
 	elif sc == "pause":
 		main.paused = true; main.ui.show_pause(); await shot("pausa")
 	quit()

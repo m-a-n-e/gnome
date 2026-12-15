@@ -158,7 +158,7 @@ const UNNAMED := ["Chao", "ChaoDistante", "Tronco", "MusgoDoTopo", "ArcoDaPorta"
 	"ArvoreGigante0", "ArvoreGigante1", "ArvoreGigante2", "ArvoreGigante3", "ArvoreGigante4", "ArvoreGigante5",
 	"CarvalhoPerto", "CarvalhoLonge", "BetulaPerto", "BetulaLonge", "ChoupoPerto", "ChoupoLonge", "CerejeiraPerto", "CerejeiraLonge", "BordoPerto", "BordoLonge",
 	"TerraDoCaminho", "PostesDoCaminho", "PostesDoCaminhoLuz", "PisoInterno", "PosteCentralELanternas", "LanternasInternasLuz"]
-const GROUPS := {"Chao": "Terreno", "Pedrinhas": "Terreno", "Flores": "Terreno", "Cogumelos": "Cogumelos", "PedrasDo": "Caminho", "TerraDo": "Caminho",
+const GROUPS := {"Chao": "Terreno", "PedrinhasDo": "Caminho", "Pedrinhas": "Terreno", "Flores": "Terreno", "Cogumelos": "Cogumelos", "PedrasDo": "Caminho", "TerraDo": "Caminho",
 	"PostesDo": "Caminho", "Arvore": "Arvores", "Carvalho": "Arvores", "Betula": "Arvores", "Choupo": "Arvores", "Cerejeira": "Arvores", "Bordo": "Arvores",
 	"Piso": "Casa/Interior", "PosteCentral": "Casa/Interior", "LanternasInternas": "Casa/Interior"}
 
