@@ -1054,6 +1054,7 @@ function view(){
 st.textContent='';
 let last=performance.now();
 let errN=0;R.setAnimationLoop(now=>{const dt=Math.min(.05,(now-last)/1000);last=now;try{if(!paused)step(dt);view();frame()}catch(err){if(errN++<5)console.error(err)}});
+window.__exp={scene,blocks,doorG,CAR,chunks,treeGrid,LAMPS,trunkMat,grassNear,grassFar,hero,ARMS,PS,lamps,START,door:{hingeL,hingeR,doorW,doorBase,OPEN},pathPts:PATHS.map(c=>c.points.map(p=>[p.x,p.z]))};
 bPlay.disabled=false;document.getElementById('psub').textContent='Um gnomo, uma árvore e muitos cogumelos.';
 window.__g={sunYaw:()=>Math.atan2(SUN_DIR.x,SUN_DIR.z)*180/Math.PI+180,car:CAR,drv,carKey:()=>carKey(),setHour(h){hour=h},near:()=>nearDoor(),clickDoorAt(x,y){return clickDoor({clientX:x,clientY:y})},view,setOut(y,p,d){outYaw=y*D;outPitch=p;if(d)outDist=d;lastLook=ttime},yaw:()=>viewYaw,outInfo:()=>({k:+kOut.toFixed(2),outYaw:+(outYaw/D).toFixed(0),fov:+cam.fov.toFixed(1),dist:+cam.position.distanceTo(hero.position).toFixed(1)}),P,keys,down,step,draw(){view();frame()},stop(){R.setAnimationLoop(null)},cam(o,p,z){offset=o;pitch=p;zoom=z||1},fades:()=>blocks.map(b=>b.name+':'+b.op.toFixed(2)).join(' '),info:()=>({portaH:+doorCutH().toFixed(2),yaw:Math.round(((camYaw/D)%360+360)%360),cut:+cutAmt.value.toFixed(2),door:+(doorAng/OPEN).toFixed(2),near:grassNear.count,far:grassFar.count,ext:+extS.toFixed(2)})};
 }catch(e){document.getElementById('psub').textContent='Não foi possível carregar o jogo: '+e.message;console.error(e)}
