@@ -204,7 +204,6 @@ func setup_surfaces() -> void:
 		bnodes[n.get_meta("block_name")] = n
 	var i := 0
 	for spec in [["escada 1", 0.0, 150.0, 0.0, Rules.LV], ["andar 1", 150.0, 270.0, Rules.LV, Rules.LV], ["escada 2", 270.0, 420.0, Rules.LV, 2 * Rules.LV], ["andar 2", 60.0, 200.0, 2 * Rules.LV, 2 * Rules.LV]]:
-		if not bnodes.has(spec[0]): continue   # escada removida
 		var mi: MeshInstance3D = bnodes[spec[0]]
 		var opaque: ShaderMaterial = mi.material_override
 		var fade := ShaderMaterial.new()
@@ -306,7 +305,6 @@ func try_move(nx: float, nz: float) -> bool:
 	var r0 := Vector2(P.x, P.z).length()
 	var on = support(P.x, P.z, P.y).s if (P.ground and P.y > 0.3) else null
 	if on != null: r = minf(on.r1 - 0.5, r)
-	if on != null: r = maxf(r, Rules.RC + 0.2 + Rules.RAD + 0.1)   # corrimão de dentro
 	r = maxf(Rules.RC + Rules.RAD + 0.05, minf(75.0, r))
 	var wi := Rules.RW - 0.55; var wo := Rules.rout(a) + Rules.RAD
 	if r > wi and r < wo:

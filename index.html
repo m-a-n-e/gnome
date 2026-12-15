@@ -258,7 +258,7 @@ const groundY=(x,z)=>{const d=Math.hypot(x,z);return -.3+sm(16,42,d)*(1-sm(95,12
 {const g=new THREE.RingGeometry(124,1100,96,1);g.rotateX(-Math.PI/2);g.translate(0,-.34,0);const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:'#5e7932',flatShading:true,roughness:1}));o.receiveShadow=true;scene.add(o)}
 /* ---------- tronco: parede interna, casca, borda serrilhada ---------- */
 const N=192,L=34,colA=i=>i*360/N,ci=i=>((i%N)+N)%N;
-const ri=i=>RW;   /* parede de dentro lisa */
+const ri=i=>RW+(ci(i)%3===0?.07:0)+.04*hash(ci(i));
 const ridge=i=>.17*hash(ci(i)+50)-(ci(i)%4===0?.12:0);
 const ro=(i,y)=>RW+.72+ridge(i)+(.7+.95*lobe(colA(ci(i))))*Math.exp(-Math.max(y,0)*1.15);
 const notch=a=>[[140,1.6],[300,1.1],[30,.7]].reduce((s,[c,h])=>{const d=((a-c+540)%360)-180;return s+h*Math.exp(-((d/11)**2))},0);
@@ -271,10 +271,10 @@ const PATCHES=[];for(let k=0;k<78;k++){let a=rnd2(0,360);if(Math.abs(angDiff(a,D
  PATCHES.push({a,y,R:(hi?rnd2(.35,.7):rnd2(.55,1.15)*(1.1-y*.08))})}
 const mossNear=(a,y)=>{let m=0;for(const p of PATCHES){const dy=(y-p.y)/p.R;if(dy>1.6||dy<-1.6)continue;const dx=angDiff(a,p.a)*D*(RW+1)/p.R;if(dx>1.8||dx<-1.8)continue;m=Math.max(m,sm(1.6,.55,Math.hypot(dx,dy*1.1)))}return m};
 {const q=[];
- for(let i=0;i<N;i++){const j1=i+1,a0=colA(i),a1=colA(j1),stripe=.97+.05*Math.sin(a0*D*3+1)+.03*Math.sin(a0*D*7+2);
+ for(let i=0;i<N;i++){const j1=i+1,a0=colA(i),a1=colA(j1),stripe=.86+.24*hash(i+3);
   for(let j=0;j<L;j++){if(i>=iL&&i<iR&&j<JT)continue;const y=(c,k)=>-.3+(topH(c)+.3)*k/L,yA=y(i,j),yB=y(i,j+1),yC=y(j1,j+1),yD=y(j1,j),ym=(yA+yB)/2;
    // madeira de dentro: fibras verticais, mais escura embaixo
-   let c=new THREE.Color('#946843').multiplyScalar(stripe*(.66+.34*sm(-.2,2.6,ym)+.1*sm(6,HW,ym))*(1+rnd(-.04,.04)*.12));
+   let c=new THREE.Color('#946843').multiplyScalar(stripe*(.66+.34*sm(-.2,2.6,ym)+.1*sm(6,HW,ym))*(1+rnd(-.04,.04)));
    const tp=topH(i),patch=hash((i>>2)*13+5)>.28,longIn=hash((i>>1)*17+3)>.84,longOut=hash((i>>1)*23+9)>.84,
     dIn=(patch?.35+1.9*Math.pow(hash(i*7+11),2)+.35*Math.sin(i*.37):.15)+(longIn?2.5+4.5*hash((i>>1)*5+1)*(.75+.25*hash(i)):0),
     dOut=(patch?.3+1.5*Math.pow(hash(i*5+3),2)+.3*Math.sin(i*.29+1):.12)+(longOut?2.5+4.5*hash((i>>1)*7+2)*(.75+.25*hash(i+4)):0);
@@ -840,7 +840,7 @@ function stairNew(b,a0,a1,y0,y1,n,da,rise){
   Q([at(u0,RC+.01,b0),at(u1,RC+.01,b1),at(u1,RC+.01,line(u1)+rise),at(u0,RC+.01,line(u0)+rise)],str)}
  b.list.push(quadGeo(qs));
  /* corrimãos: um balaústre no meio de cada degrau */
- for(const [R,st] of [[RS-.1,1],[RC+.2,1]]){const pts=[],tops=[];
+ for(const [R,st] of [[RS-.1,1]]){const pts=[],tops=[];
   pts.push(at(a0+.6,R,y0+rise));tops.push(at(a0+.6,R,y0+rise+.95));
   for(let i=0;i<n;i++){const u=a0+da*(i+.5),y=y0+rise*(i+1);pts.push(at(u,R,y));tops.push(at(u,R,line(u)+rise*.5+.95))}
   pts.push(at(a1-.6,R,y1));tops.push(at(a1-.6,R,y1+.95));railNew(b,pts,tops,st)}}
@@ -860,7 +860,8 @@ function stair(name,a0,a1,y0,y1){const b=new Bld(),n=Math.round((y1-y0)/.2),da=(
  const pts=[],m=Math.ceil((a1-a0)/7);for(let k=0;k<=m;k++){const u=a0+(a1-a0)*k/m;pts.push(at(u,RS-.1,y0+(y1-y0)*(u-a0)/(a1-a0)))}rail(b,pts);
  /* corrimão do lado de dentro, junto do poste central */
  const ipt=[],mi=Math.ceil((a1-a0)/9);for(let k=0;k<=mi;k++){const u=a0+(a1-a0)*k/mi;ipt.push(at(u,RC+.55,y0+(y1-y0)*(u-a0)/(a1-a0)))}rail(b,ipt);
- /* escada removida: o desenho acima só mantém o sorteio do resto do mundo */}
+ const __s=seed,nb=new Bld();stairNew(nb,a0,a1,y0,y1,n,da,rise);seed=__s;
+ const bl=block(name,nb);surfaces.push({a0,len:a1-a0,r1:RS,block:bl,h:d=>y0+rise*Math.min(n,Math.floor(d/da)+1),under:h=>h<=1.6?0:h-.34})}
 function floor(name,a0,a1,y,radial){const b=new Bld();
  for(let a=a0;a<a1-.01;a+=7.5)b.sector(a,Math.min(a+7.5,a1),RC,RP,y-.13,y,((a-a0)/7.5|0)%2?'#b07f50':'#a2714a',.04);
  for(let a=a0+3;a<a1-2;a+=15)b.sector(a,a+1.6,RC,RP-.1,y-.38,y-.13,'#6b4429',.03);
@@ -921,7 +922,7 @@ const support=(x,z,y)=>{const hs=heights(x,z),ok=hs.filter(f=>f.h<=y+STEP);retur
 const floorAt=(x,z,y)=>support(x,z,y).h;
 const blocked=(x,z,y)=>heights(x,z).some(f=>f.s&&f.h>y+STEP&&f.u<y+TALL);
 function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
- const on=P.ground&&P.y>.3?support(P.x,P.z,P.y).s:null;if(on)r=Math.min(on.r1-.5,r);if(on&&on.h&&on.r1===RS)r=Math.max(r,RC+.2+RAD+.1);
+ const on=P.ground&&P.y>.3?support(P.x,P.z,P.y).s:null;if(on)r=Math.min(on.r1-.5,r);
  r=Math.max(RC+RAD+.05,Math.min(75,r));
  const wi=RW-.55,wo=Rout(a)+RAD;
  if(r>wi&&r<wo){const pass=doorAng/OPEN>.8&&P.y<1;
