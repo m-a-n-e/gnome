@@ -89,7 +89,7 @@ func material_for(o: Dictionary) -> ShaderMaterial:
 		if md.glowV: p["glow_from_vcol"] = true
 	match kind:
 		"trunk": return shader_mat("res://shaders/trunk.gdshader")
-		"cutclip": return shader_mat("res://shaders/cut_clip.gdshader", p)
+		"cutclip": return shader_mat("res://shaders/vcol.gdshader", p)  # parede, porta e janelas: sem corte
 		"tree": return shader_mat("res://shaders/tree.gdshader")
 		"treeclip": return shader_mat("res://shaders/tree_clip.gdshader", p)
 	if md.transparent and int(o.geo.get("colorSize", 3)) == 4:

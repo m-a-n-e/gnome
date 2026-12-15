@@ -12,9 +12,6 @@ void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-#ifdef CUT_CLIP
-	if (v_world.y > cut_height(v_world)) discard;
-#endif
 #ifdef TREE_CLIP
 	if (dot(tree_plane.xyz, v_world) + tree_plane.w < 0.0) discard;
 #endif

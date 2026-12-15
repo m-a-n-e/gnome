@@ -79,7 +79,6 @@ func run() -> void:
 			main.try_move(p.x, p.z); main.P.face = atan2(p.x - main.P.x, p.z - main.P.z) + 0.0
 			main.step(1.0 / 60.0)
 		main.view(); await shot("escada")
-		print(main.blocks.map(func(b): return "%s:%.2f" % [b.name, b.op]))
 	elif sc == "rays":
 		main.hour = 8.0; place(20, 30); sim(2.0)
 		main.view()
@@ -96,9 +95,9 @@ func run() -> void:
 	elif sc == "subir":
 		main.hour = 10.0
 		var route := []
-		route.append([Rules.DA + 10.0, 3.0]); route.append([Rules.DA + 16.0, 4.9])
-		for k in range(0, 21): route.append([Rules.DA + 18.0 + k * 3.0, 4.9])
-		route.append([Rules.DA + 76.0, 3.6]); route.append([Rules.DA + 140.0, 2.0]); route.append([Rules.DA + 200.0, 4.5]); route.append([Rules.DA - 40.0, 3.0]); route.append([Rules.DA + 30.0, 3.0])
+		route.append([Rules.DA + 20.0, 3.0]); route.append([Rules.DA + 30.0, 4.6])
+		for k in range(0, 21): route.append([Rules.DA + 32.0 + k * 3.0, 4.6])
+		route.append([Rules.DA + 92.0, 3.0]); route.append([Rules.DA + 140.0, 2.0]); route.append([Rules.DA + 200.0, 4.5]); route.append([Rules.DA - 40.0, 3.0]); route.append([Rules.DA + 30.0, 3.0])
 		place(Rules.DA + 180.0, 1.0); sim(0.5)
 		var k := 0
 		for w in route:
@@ -122,6 +121,26 @@ func run() -> void:
 			place(v[0], v[1]); sim(1.0)
 			main.out_yaw = v[2] * Rules.D; main.out_pitch = v[3]; main.out_dist = v[4]; main.last_look = main.ttime
 			sim(1.5); await shot("moldura%d" % k); k += 1
+	elif sc == "interior":
+		main.hour = 10.5
+		var vs := [[Rules.DA + 60.0, 1.0, Rules.DA + 240.0, 0.25, 6.0], [Rules.DA + 140.0, 3.0, Rules.DA + 300.0, 0.15, 5.0]]
+		var k := 0
+		for v in vs:
+			place(v[0], v[1]); sim(1.0)
+			main.out_yaw = v[2] * Rules.D; main.out_pitch = v[3]; main.out_dist = v[4]; main.last_look = main.ttime
+			sim(1.5); await shot("interior%d" % k); k += 1
+		# andar por baixo da escada (onde ela já está alta)
+		place(Rules.DA + 150.0, 2.0); sim(0.5)
+		var p := Rules.at(Rules.DA + 82.0, 4.6, 0)
+		for i in 400:
+			var d := Vector2(p.x - main.P.x, p.z - main.P.z)
+			if d.length() < 0.25: break
+			d = d.normalized() * 3.0 / 60.0
+			main.try_move(main.P.x + d.x, main.P.z + d.y); main.P.face = atan2(d.x, d.y)
+			main.step(1.0 / 60.0)
+		var pa := Rules.polar(main.P.x, main.P.z)
+		print("debaixo: ang %.1f r %.2f y %.2f" % [Rules.ang_diff(pa.y, Rules.DA), pa.x, main.P.y])
+		sim(1.0); await shot("interior2")
 	elif sc == "pause":
 		main.paused = true; main.ui.show_pause(); await shot("pausa")
 	quit()

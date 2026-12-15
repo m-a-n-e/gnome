@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gnomo na Torre</title>
-<meta name="claude:search" content="Protótipo jogável em 3D: um gnomo sobe uma escada em espiral presa a um poste central, dentro do tronco oco de uma árvore, até dois andares. Campo de cogumelos se estende até o horizonte, em estilo low-poly com câmera que acompanha o personagem.">
+<meta name="claude:search" content="Protótipo jogável em 3D: um gnomo sobe uma escada suspensa colada na parede, dentro do tronco oco de uma árvore, até o andar de cima. Campo de cogumelos se estende até o horizonte, em estilo low-poly com câmera que acompanha o personagem.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#9fb874;font:14px system-ui,sans-serif;color:#2c2115;touch-action:none}
@@ -302,21 +302,8 @@ const mossNear=(a,y)=>{let m=0;for(const p of PATCHES){const dy=(y-p.y)/p.R;if(d
   if(i%3===0){const h=rnd(.25,.75),p=at(a,ri(i)-.04,tp-h/2+.02);b.put(new THREE.ConeGeometry(rnd(.04,.07),h,4).rotateX(Math.PI).translate(p.x,p.y,p.z),'#5e7632',.06)}
   if(i%3===1){const h=rnd(.2,.6),p=at(a,ro(i,tp)+.04,tp-h/2+.02);b.put(new THREE.ConeGeometry(rnd(.04,.07),h,4).rotateX(Math.PI).translate(p.x,p.y,p.z),'#5e7632',.06)}}
  var mossTop=b}
-/* corte dinâmico: rebaixa a parede do lado da câmera; o topo desce junto e vira a tampa com anéis */
-const cutAmt={value:1},cutYaw={value:0},CUT_LOW=.75,CUT_A=.8,CUT_B=1.85,CUT_HIGH=HW+2;
-const cutHeight=a=>CUT_LOW+(CUT_HIGH-CUT_LOW)*sm(CUT_A,CUT_B,Math.abs(Math.atan2(Math.sin(a-cutYaw.value),Math.cos(a-cutYaw.value))));
-const withCut=(g,hide)=>{const n=g.attributes.position.count,a=new Float32Array(n*3);if(hide)a.fill(-1);else a.set(g.attributes.color.array);g.setAttribute('cutColor',new THREE.BufferAttribute(a,3));return g};
-{const m=new THREE.Mesh(withCut(mossTop.geo(),true),trunkMat);m.receiveShadow=true;scene.add(m)}
-trunkMat.onBeforeCompile=s=>{s.uniforms.cutYaw=cutYaw;s.uniforms.cutAmt=cutAmt;
- s.vertexShader='uniform float cutYaw,cutAmt;attribute vec3 cutColor;varying vec3 vCC;varying float vLow;\n'+s.vertexShader.replace('#include <project_vertex>',`
-  vec4 wp=modelMatrix*vec4(transformed,1.);
-  float ca=atan(wp.x,wp.z),cd=abs(atan(sin(ca-cutYaw),cos(ca-cutYaw)));
-  float cutH=mix(${CUT_HIGH.toFixed(3)},mix(${CUT_LOW.toFixed(3)},${CUT_HIGH.toFixed(3)},smoothstep(${CUT_A.toFixed(3)},${CUT_B.toFixed(3)},cd)),cutAmt);
-  vCC=cutColor;vLow=wp.y>cutH+.004?1.:0.;
-  if(wp.y>cutH) wp.y=cutH+(wp.y-cutH)*.002;
-  vec4 mvPosition=viewMatrix*wp;
-  gl_Position=projectionMatrix*mvPosition;`);
- s.fragmentShader='varying vec3 vCC;varying float vLow;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n if(vLow>.5){if(vCC.x<0.)discard;diffuseColor.rgb=vCC;}')};
+{const m=new THREE.Mesh(mossTop.geo(),trunkMat);m.receiveShadow=true;scene.add(m)}
+
 
 /* ---------- moldura da porta: tábuas grossas chanfradas (duas ombreiras, arco em aduelas e pedra-chave com folha) ----------
    desenhada no plano da porta e dobrada sobre a casca; cores sem sorteio (não mexe no resto do mundo) */
@@ -395,7 +382,7 @@ function mossBlob(P,Cc,W,I,p,n,sx,sy,th,sd){const g=mergeVertices(new THREE.Icos
  const o=new THREE.Mesh(g,trunkMatS);o.name='MusgoDaCasca';o.castShadow=true;o.receiveShadow=true;scene.add(o);seed=__seed}
  fr.unshift(at(DA-DHALF+.6,RW-.07,0));fr2.unshift(.09);fr.push(at(DA+DHALF-.6,RW-.07,0));fr2.push(.09);new Bld().tube(fr,fr2,'#5a3b23',6);
  {const __s=seed;doorFrame(b);seed=__s}
- const m=new THREE.Mesh(withCut(b.geo()),trunkMat);m.receiveShadow=true;scene.add(m)}
+ const m=new THREE.Mesh(b.geo(),trunkMat);m.receiveShadow=true;scene.add(m)}
 /* placas de casca em relevo */
 {const qs=[];
  for(let i=0;i<N;i+=2){if(i>=iL-3&&i<iR+2)continue;let y=rnd(-.1,.5);
@@ -406,7 +393,7 @@ function mossBlob(P,Cc,W,I,p,n,sx,sy,th,sd){const g=mergeVertices(new THREE.Icos
      qs.push({v:[at(a0,ro(i,ys[k]),ys[k]),at(a0,rr(i,ys[k]),ys[k]),at(a0,rr(i,ys[k+1]),ys[k+1]),at(a0,ro(i,ys[k+1]),ys[k+1])],c:e},{v:[at(a1,ro(i+2,ys[k]),ys[k]),at(a1,rr(i+2,ys[k]),ys[k]),at(a1,rr(i+2,ys[k+1]),ys[k+1]),at(a1,ro(i+2,ys[k+1]),ys[k+1])],c:e})}
     for(const yy of [y,y1])qs.push({v:[at(a0,ro(i,yy),yy),at(a1,ro(i+2,yy),yy),at(a1,rr(i+2,yy),yy),at(a0,rr(i,yy),yy)],c:e})}
    y=y1+rnd(.04,.16)}}
- const g=quadGeo(qs);g.computeVertexNormals();const m=new THREE.Mesh(g,vmat());clipByCut(m.material);m.receiveShadow=true;scene.add(m)}
+ const g=quadGeo(qs);g.computeVertexNormals();const m=new THREE.Mesh(g,vmat());m.receiveShadow=true;scene.add(m)}
 /* raízes */
 {const b=new Bld();
  for(let k=0;k<7;k++){const a=k*360/7,dd=angDiff(a,DA);let o=rnd(-9,9);if(Math.abs(dd)<40)o=Math.sign(dd)*Math.abs(o);
@@ -810,9 +797,8 @@ const lamps=[[DA-45,2.4],[DA+150,2.4],[DA-70,5.8]];
 
 /* ---------- blocos que esmaecem juntos: cada escada e cada andar ---------- */
 const surfaces=[],blocks=[];
-function block(name,b){const g=b.geo(),m=vmat({transparent:true}),o=new THREE.Mesh(g,m);o.castShadow=true;o.receiveShadow=true;scene.add(o);
- const pre=new THREE.Mesh(g,new THREE.MeshBasicMaterial({colorWrite:false,transparent:true,side:THREE.DoubleSide}));pre.visible=false;scene.add(pre);
- g.computeBoundingSphere();const bl={name,mesh:o,pre,m,op:1,hold:0,center:g.boundingSphere.center.clone()};blocks.push(bl);return bl}
+function block(name,b){const g=b.geo(),o=new THREE.Mesh(g,vmat());o.castShadow=true;o.receiveShadow=true;scene.add(o);
+ const bl={name,mesh:o};blocks.push(bl);return bl}
 function rail(b,pts){let prev;pts.forEach((p,i)=>{const t=p.clone();t.y+=.95;if(i%2===0||i===pts.length-1)b.beam(p,t,.065,.055,'#6b4429',5);if(prev)b.beam(prev,t,.055,.055,'#83573a',5);prev=t})}
 
 /* ---------- escada nova: degraus com espelho fechado, longarinas contínuas, fundo liso em hélice,
@@ -870,13 +856,12 @@ function floor(name,a0,a1,y,radial){const b=new Bld();
  for(const [a,r0] of radial){const p=[];for(let r=r0;r<RP-.05;r+=.6)p.push(at(a,r,y));p.push(at(a,RP-.1,y));rail(b,p)}
  /* (andar antigo: só mantém o sorteio) */}
 stair('escada 1',0,150,0,LV);floor('andar 1',150,270,LV,[]);stair('escada 2',270,420,LV,2*LV);floor('andar 2',60,200,2*LV,[[199,RC+.55]]);
-/* ---------- interior novo: escadas coladas na parede e dois mezaninos do lado da porta (sem poste no meio) ----------
-   Tudo do lado da porta: a câmera de dentro fica sempre a 121° ou mais da porta, então o corte nunca fatia a escada. */
-const SR0=RW-1.25,SR1=RW-.02,MEZ_C=.4,ST_N=18,ST_SPAN=60,ST_DA=ST_SPAN/ST_N;
+/* ---------- interior: escada suspensa colada na parede e um andar de cima cobrindo o tronco (sem poste no meio) ---------- */
+const SR0=RW-1.85,SR1=RW-.02,MEZ_C=.4,ST_N=18,ST_SPAN=60,ST_DA=ST_SPAN/ST_N;
 const DIRD=new V3(Math.sin(DA*D),0,Math.cos(DA*D)),SIDE=new V3(DIRD.z,0,-DIRD.x);
 const IN_LAYOUT=[ /* escada: começa em a0 e sobe no sentido sgn; mezanino: corda a MEZ_C do centro, com o vão da escada de baixo */
- {name:'escada 1',kind:'stair',a0:DA+18,sgn:1,y0:0,y1:LV},
- {name:'andar 1',kind:'floor',y:LV,full:true,hole:[16,18+ST_SPAN-ST_DA]}];   /* um andar só, cobrindo o tronco todo, com o vão da escada */
+ {name:'escada 1',kind:'stair',a0:DA+32,sgn:1,y0:0,y1:LV},
+ {name:'andar 1',kind:'floor',y:LV,full:true,hole:[30,32+ST_SPAN-ST_DA]}];   /* um andar só, cobrindo o tronco todo, com o vão da escada */
 /* pertence à superfície? m encolhe a área (para o gnomo não passar do corrimão) */
 function inSurf(s,x,z,m=0){const r=Math.hypot(x,z),a=(Math.atan2(x,z)/D+360)%360;
  if(s.kind==='stair'){const d=((s.sgn*(a-s.a0))%360+360)%360;return d<=ST_SPAN-(m>0?.5:0)&&r>=SR0+m&&r<=SR1+.4}
@@ -889,16 +874,14 @@ function stairWall(b,s){const {a0,sgn,y0,y1}=s,rise=(y1-y0)/ST_N,ang=d=>a0+sgn*d
   b.sector(u0-.2,u1+.2,SR0,SR1,y-.09,y,'#'+c.getHexString(),.02);
   b.sector(sgn>0?f-.2:f-1.1,sgn>0?f+1.1:f+.2,SR0-.02,SR1,y-.11,y+.008,'#'+c.clone().multiplyScalar(.9).getHexString(),.02);
   b.sector(sgn>0?f-.15:f-.05,sgn>0?f+.05:f+.15,SR0+.01,SR1,Math.max(y0,y-rise-.09),y-.09,'#7d5534',.03)}
- /* fundo, longarina de dentro e enchimento até o chão de baixo (a escada é maciça contra a parede) */
+ /* fundo e longarina de dentro: a escada é suspensa, presa só na parede */
  const m=Math.ceil(ST_SPAN/3);
  for(let k=0;k<m;k++){const d0=ST_SPAN*k/m,d1=ST_SPAN*(k+1)/m,A0=ang(d0),A1=ang(d1),b0=Math.max(y0,line(d0)-.3),b1=Math.max(y0,line(d1)-.3),t0=line(d0)+rise+.12,t1=line(d1)+rise+.12;
   const soff=new THREE.Color('#7a5232').multiplyScalar(1+.04*Math.sin(k*1.7)),str=new THREE.Color('#5a3b23'),R=SR0-.06;
   Q([at(A0,R,b0),at(A1,R,b1),at(A1,SR1,b1),at(A0,SR1,b0)],soff);
   Q([at(A0,R,Math.max(y0,b0-.02)),at(A1,R,Math.max(y0,b1-.02)),at(A1,R,t1),at(A0,R,t0)],str);  /* longarina */
-  if(b0>y0+.05)Q([at(A0,R+.01,y0),at(A1,R+.01,y0),at(A1,R+.01,b1),at(A0,R+.01,b0)],new THREE.Color(k%2?'#94653f':'#8a5c38'));  /* painel de tábuas até o chão */
   Q([at(A0,R,t0),at(A1,R,t1),at(A1,R+.12,t1),at(A0,R+.12,t0)],str.clone().multiplyScalar(1.15));
   Q([at(A0,R+.12,b0),at(A1,R+.12,b1),at(A1,R+.12,t1),at(A0,R+.12,t0)],str.clone().multiplyScalar(.85));
-  /* tábuas verticais no painel de baixo */
   }
  b.list.push(quadGeo(qs));
  /* corrimão só do lado de dentro, um balaústre por degrau */
@@ -936,20 +919,14 @@ function mezzanine(b,s){const y=s.y,T=.22,qs=[],Q=(v,c)=>qs.push({v,c});
 {const __s=seed;
  for(const s of IN_LAYOUT){const b=new Bld();if(s.kind==='stair')stairWall(b,s);else mezzanine(b,s);const bl=block(s.name,b);s.block=bl;
   const rise=s.kind==='stair'?(s.y1-s.y0)/ST_N:0;
-  surfaces.push(Object.assign(s,{h:s.kind==='stair'?(d=>s.y0+rise*Math.min(ST_N,Math.floor(d/ST_DA)+1)):(()=>s.y),under:s.kind==='stair'?(()=>s.y0):(h=>h-.42)}))}
+  surfaces.push(Object.assign(s,{h:s.kind==='stair'?(d=>s.y0+rise*Math.min(ST_N,Math.floor(d/ST_DA)+1)):(()=>s.y),under:s.kind==='stair'?(h=>h-.38):(h=>h-.42)}))}
  seed=__s}
 
 
-/* ---------- janelas e orelhas-de-pau: somem suaves quando o corte passa ---------- */
+/* ---------- janelas e orelhas-de-pau ---------- */
 const wallItems=[];
 function wallItem(a,y,top,build){const g=new THREE.Group();g.position.copy(at(a,RW-.03,y));g.rotation.y=(a+180)*D;scene.add(g);build(g);const ms=[];
- g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();clipByCut(o.material);o.castShadow=false}})}
-/* recorta o objeto na mesma linha em que a parede é rebaixada */
-function clipByCut(m){m.onBeforeCompile=s=>{s.uniforms.cutYaw=cutYaw;s.uniforms.cutAmt=cutAmt;
- s.vertexShader='varying vec3 vCutW;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvCutW=(modelMatrix*vec4(transformed,1.)).xyz;');
- s.fragmentShader='uniform float cutYaw,cutAmt;varying vec3 vCutW;\n'+s.fragmentShader.replace('void main() {',`void main() {
-  float ca=atan(vCutW.x,vCutW.z),cd=abs(atan(sin(ca-cutYaw),cos(ca-cutYaw)));
-  if(vCutW.y>mix(${CUT_HIGH.toFixed(3)},mix(${CUT_LOW.toFixed(3)},${CUT_HIGH.toFixed(3)},smoothstep(${CUT_A.toFixed(3)},${CUT_B.toFixed(3)},cd)),cutAmt)) discard;`)}}
+ g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.castShadow=false}})}
 for(const [a,y] of [[250,2.3],[215,5.4],[330,9.0],[110,9]])wallItem(a,y,1,g=>{const b=new Bld();
  b.put(new THREE.TorusGeometry(.86,.15,5,8).rotateZ(Math.PI/8).translate(0,0,.08),'#c49466').put(new THREE.BoxGeometry(1.7,.09,.08).translate(0,0,.12),'#6b4429').put(new THREE.BoxGeometry(.09,1.7,.08).translate(0,0,.12),'#6b4429').put(new THREE.BoxGeometry(1.2,.12,.3).translate(0,-.95,.12),'#a8764b');
  g.add(new THREE.Mesh(b.geo(),vmat()));const gl=new THREE.Mesh(new THREE.CircleGeometry(.8,8).rotateZ(Math.PI/8).translate(0,0,.04),new THREE.MeshStandardMaterial({color:'#d9f59a',emissive:'#b8dd6a',emissiveIntensity:.9,flatShading:true}));g.add(gl)});
@@ -966,16 +943,11 @@ const doorG=new THREE.Group();scene.add(doorG);doorG.position.copy(hingeL);const
  for(const y of [.42,1.38])for(const z of [.07,-.07])b.put(new THREE.BoxGeometry(doorW-.14,.11,.04).translate(doorW/2,y,z),'#3a3836',.02);
  for(const z of [.11,-.11])b.put(new THREE.SphereGeometry(.07,8,6).translate(doorW-.28,1.1,z),'#c9a24a',.02);
  b.put(new THREE.TorusGeometry(.2,.04,5,10).translate(doorW/2,1.92,.06),'#3a3836').put(new THREE.CircleGeometry(.19,10).translate(doorW/2,1.92,.055),'#d9f59a');
- const m=new THREE.Mesh(b.geo(),vmat());clipByCut(m.material);m.castShadow=true;doorG.add(m);
+ const m=new THREE.Mesh(b.geo(),vmat());m.castShadow=true;doorG.add(m);
 }
 const freeEnd=phi=>hingeL.clone().add(new V3(Math.cos(doorBase+phi),0,-Math.sin(doorBase+phi)).multiplyScalar(doorW));
 const OPEN=(freeEnd(1.7).length()<freeEnd(-1.7).length()?1:-1)*1.75;
-let doorOpen=false,doorAng=0,doorVel=0,camSide=-1;
-const CAM_LIM=121,DOOR_TOP=2.9;
-/* quanto do corte pode ser aplicado sem que a parede baixe da altura da porta */
-let camYawRef=0;
-function doorSafeAmt(){const d=Math.max(0,Math.abs(angDiff(camYawRef/D,DA))-DHALF-2)*D,f=CUT_LOW+(CUT_HIGH-CUT_LOW)*sm(CUT_A,CUT_B,d);return f>=DOOR_TOP?1:(CUT_HIGH-DOOR_TOP)/(CUT_HIGH-f)}
-const doorCutH=()=>{const d=Math.max(0,Math.abs(angDiff(camYawRef/D,DA))-DHALF)*D,f=CUT_LOW+(CUT_HIGH-CUT_LOW)*sm(CUT_A,CUT_B,d);return CUT_HIGH-cutAmt.value*(CUT_HIGH-f)};
+let doorOpen=false,doorAng=0,doorVel=0;
 const doorC=at(DA,RW+.9,0);
 const inDoorAng=(a,r)=>Math.abs(angDiff(a,DA))*D*r<DHALF*D*RW-RAD-.05;
 
@@ -1007,10 +979,10 @@ function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
 
 /* ---------- entrada ---------- */
 const drv={mode:'walk',t:0,from:new V3(),to:new V3(),fy:0,ty:0,blend:0,zoom:0};
-let paused=true,gOutside=false,enterT=0,blendD=null,camDS=6,lastDt=.016,kOut=1,outYaw=Math.PI,outYawVel=0,outPitch=.3,outDist=5.5,lastLook=-9,viewYaw=0,ttime=0,wasOut=false;
-const keys={};let jumpQ=false,offset=0,pitch=.42,zoom=1,drag=null;
+let paused=true,camDS=6,lastDt=.016,outYaw=Math.PI,outYawVel=0,outPitch=.3,outDist=5.5,lastLook=-9,viewYaw=0,ttime=0;
+const keys={};let jumpQ=false,drag=null;
 let carKey=()=>false,carExitNow=()=>{};
-const reset=()=>{carExitNow();Object.assign(P,START,{vy:0,ground:true,face:0});offset=0};
+const reset=()=>{carExitNow();Object.assign(P,START,{vy:0,ground:true,face:0})};
 function nearDoor(){if(P.y>1.2||drv.mode!=='walk')return false;const leaf=doorG.localToWorld(new V3(doorW/2,1,0));
  const [r,a]=polar(P.x,P.z),lat=Math.abs(r*Math.sin(angDiff(a,DA)*D));
  if(lat<1.45&&r>RW-1.4&&r<Rout(DA)+2.1)return true;return Math.hypot(P.x-leaf.x,P.z-leaf.z)<1.1}
@@ -1034,13 +1006,12 @@ bPlay.onclick=resume;bRestart.onclick=()=>{reset();resume()};document.getElement
 document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement)wantLock=true;else if(wantLock&&!paused){wantLock=false;pause()}});
 addEventListener('keydown',e=>{if(e.code==='Escape'&&!document.pointerLockElement){paused?resume():pause()}});
 addEventListener('blur',()=>{if(!paused)pause()});addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
-addEventListener('wheel',e=>{if(kOut>.5)outDist=Math.min(11,Math.max(3,outDist+e.deltaY*.004));else zoom=Math.min(1.8,Math.max(.55,zoom-e.deltaY*.001))},{passive:true});
+addEventListener('wheel',e=>{outDist=Math.min(11,Math.max(3,outDist+e.deltaY*.004))},{passive:true});
 const cv=R.domElement;
-let dragOk=()=>true;
-cv.addEventListener('pointerdown',e=>{if(!dragOk())return;drag=[e.pointerId,e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
-cv.addEventListener('pointermove',e=>{if(!drag||drag[0]!==e.pointerId)return;if(!dragOk()){drag=null;return}if(kOut>.5){outYaw-=(e.clientX-drag[1])*.006;outPitch=Math.max(-.1,Math.min(1,outPitch+(e.clientY-drag[2])*.004));lastLook=ttime}else{offset=Math.max(-1.6,Math.min(1.6,offset-(e.clientX-drag[1])*.007));pitch=Math.max(.18,Math.min(.95,pitch+(e.clientY-drag[2])*.004))}drag=[e.pointerId,e.clientX,e.clientY]});
-cv.addEventListener('click',e=>{if(paused)return;if(kOut>.5&&clickDoor(e))return;if(document.pointerLockElement!==cv){try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}catch(e){}}});
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement!==cv||paused||kOut<.5)return;outYaw-=e.movementX*.0026;outPitch=Math.max(-.1,Math.min(1,outPitch+e.movementY*.002));lastLook=ttime});
+cv.addEventListener('pointerdown',e=>{drag=[e.pointerId,e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag||drag[0]!==e.pointerId)return;outYaw-=(e.clientX-drag[1])*.006;outPitch=Math.max(-.1,Math.min(1,outPitch+(e.clientY-drag[2])*.004));lastLook=ttime;drag=[e.pointerId,e.clientX,e.clientY]});
+cv.addEventListener('click',e=>{if(paused)return;if(clickDoor(e))return;if(document.pointerLockElement!==cv){try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}catch(e){}}});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement!==cv||paused)return;outYaw-=e.movementX*.0026;outPitch=Math.max(-.1,Math.min(1,outPitch+e.movementY*.002));lastLook=ttime});
 cv.addEventListener('pointerup',()=>drag=null);cv.addEventListener('pointercancel',()=>drag=null);
 for(const b of document.querySelectorAll('#touch button')){const k=b.dataset.k;b.onpointerdown=e=>{e.preventDefault();down(k)};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>keys[k]=false}
 
@@ -1051,8 +1022,7 @@ const hero=new THREE.Group();hero.add(gn.scene);scene.add(hero);gn.scene.travers
 const mixer=new THREE.AnimationMixer(gn.scene),A={};
 for(const c of gn.animations){c.tracks=c.tracks.filter(t=>t.name!=='root.position'||c.name!=='Jump');A[c.name]=mixer.clipAction(c)}
 A.Jump.setLoop(THREE.LoopOnce);A.Jump.clampWhenFinished=true;
-dragOk=()=>Math.hypot(P.x,P.z)>=RW-.3;
-let yawVel=0,exitT=99,wasInside=true,extS=0,cur=A.Idle,landT=0,shown=0,camYaw=(DA-CAM_LIM)*D,camY=0;cur.play();cutYaw.value=camYaw;camYawRef=camYaw;viewYaw=camYaw;
+let cur=A.Idle,landT=0,shown=0;cur.play();viewYaw=outYaw;
 const play=(n,f=.12)=>{const a=A[n];if(a===cur)return;a.reset().play();cur.crossFadeTo(a,f,false);cur=a};
 const VJ=7.4,G=20,turn=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 
@@ -1137,20 +1107,6 @@ function carGnome(dt,f){/* posiciona o gnomo no banco, mãos no volante, corpo b
    A.sh.visible=A.el.visible=A.up.visible=A.fo.visible=A.mi.visible=true;A.cu.visible=A.th.visible=false;
    A.sh.position.copy(sh);A.sh.scale.setScalar(r);seg(A.up,sh,el,r);A.el.position.copy(el);A.el.scale.setScalar(r);seg(A.fo,el,gr,r);
    A.mi.material=A.up.material;A.mi.position.copy(gr);A.mi.quaternion.identity();A.mi.scale.setScalar(r)})}}
-let lastMine=null;const ray=new THREE.Raycaster(),toCam=new V3(),side=new V3(),o=new V3();
-function fades(dt){
- toCam.copy(cam.position).sub(hero.position).normalize();side.set(toCam.z,0,-toCam.x).normalize();
- const mine=P.ground?support(P.x,P.z,P.y).s?.block:null;
- if(P.ground)lastMine=mine;const own=P.ground?mine:lastMine;
- for(const b of blocks){let hit=false;
-  /* só esmaece quando o bloco cobre de fato o corpo: raio do centro, ou a maioria dos raios */
-  if(b!==own){let n=0,core=0;for(const [dy,dx] of [[.55,0],[1.1,0],[1.6,0],[1.1,.3],[1.1,-.3]]){o.copy(hero.position).y+=dy;o.addScaledVector(side,dx);ray.set(o,toCam);ray.far=60;
-   if(ray.intersectObject(b.mesh,false).some(h=>h.distance>.45)){n++;if(dx===0&&dy<1.5)core++}}hit=core>=2||n>=4}
-  b.hold=hit?.35:b.hold-dt;
-  b.op+=((b.hold>0?.2:1)-b.op)*Math.min(1,dt*9);
-  const faded=b.op<.97;b.m.opacity=faded?b.op:1;b.m.depthWrite=!faded;b.pre.visible=faded}
- // desenha do mais distante para o mais perto, cada um com sua passada de profundidade
- blocks.map(b=>[b,b.center.dot(toCam)]).sort((x,y)=>x[1]-y[1]).forEach(([b],i)=>{b.pre.renderOrder=10+2*i;b.mesh.renderOrder=11+2*i})}
 function step(dt){lastDt=dt;hour=(hour+dt/25*(keys.KeyT?40:1))%24;
  let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),iy=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
  const f=carPhysics(dt,ix,iy),inCar=drv.mode!=='walk';
@@ -1158,7 +1114,7 @@ function step(dt){lastDt=dt;hour=(hour+dt/25*(keys.KeyT?40:1))%24;
  const len=Math.hypot(ix,iy),run=keys.ShiftLeft||keys.ShiftRight,ang=Math.atan2(P.x,P.z);
  if(len){ix/=len;iy/=len;const s=Math.sin(viewYaw),c=Math.cos(viewYaw),vx=c*ix-s*iy,vz=-s*ix-c*iy,sp=(run?5.2:3.2)*dt;
   if(!tryMove(P.x+vx*sp,P.z+vz*sp)){tryMove(P.x+vx*sp,P.z);tryMove(P.x,P.z+vz*sp)}
-  P.face=turn(P.face,Math.atan2(vx,vz),Math.min(1,dt*14));if(!drag)offset*=1-Math.min(1,dt*2)}
+  P.face=turn(P.face,Math.atan2(vx,vz),Math.min(1,dt*14))}
  if(jumpQ&&P.ground){P.vy=VJ;P.ground=false;play('Jump',.05);A.Jump.time=.32;A.Jump.timeScale=.9;landT=0}
  jumpQ=false;
  const g=floorAt(P.x,P.z,P.y);
@@ -1181,34 +1137,15 @@ function step(dt){lastDt=dt;hour=(hour+dt/25*(keys.KeyT?40:1))%24;
    else{drv.mode='walk';Object.assign(P,{x:drv.to.x,z:drv.to.z,y:drv.to.y,vy:0,ground:true,face:hero.rotation.y});shown=P.y;CAR.S.sp.hv+=.5;play('Jump',.03);A.Jump.paused=false;A.Jump.time=1;A.Jump.timeScale=1.3;landT=.22}}}
  if(drv.mode!=='drive'){armsOff();drv.blend=0}
  else if(drv.mode==='drive'){carGnome(dt,f);P.x=hero.position.x;P.z=hero.position.z;P.y=groundY(P.x,P.z);P.ground=true;P.face=CAR.S.yaw;shown=hero.position.y}
- const rr=Math.hypot(P.x,P.z),inside=rr<RW-.3;
- if(inside){drag=null;offset*=1-Math.min(1,dt*3);pitch+=(.42-pitch)*Math.min(1,dt*3)}
- /* dentro de casa a câmera fica a pelo menos CAM_LIM graus da porta, para o corte nunca atravessá-la */
- let tgt=Math.atan2(P.x,P.z)+offset;
- if(wasInside&&!inside)exitT=0;exitT+=dt;wasInside=inside;
- if(inside){const dd=angDiff(tgt/D,DA);if(Math.abs(dd)<CAM_LIM){if(Math.abs(dd)>14)camSide=Math.sign(dd);tgt=(DA+camSide*CAM_LIM)*D}else camSide=Math.sign(dd)}
- /* mola criticamente amortecida: começa e termina devagar; na saída fica bem mais lenta */
- const w=exitT<3.2?1.15:inside&&cutAmt.value<.9?5:3.2,dy=Math.atan2(Math.sin(tgt-camYaw),Math.cos(tgt-camYaw));
- yawVel+=(w*w*dy-2*w*yawVel)*dt;camYaw+=yawVel*dt;
- camY+=((P.ground?P.y:Math.min(P.y,camY+1))-camY)*Math.min(1,dt*3);
- cutYaw.value=camYaw;camYawRef=camYaw;
- /* fora da árvore: câmera em terceira pessoa atrás do gnomo */
- ttime+=dt;const outside=true;  /* dentro de casa a câmera continua a mesma de fora */
- if(outside&&!wasOut&&kOut<.01){outYaw=viewYaw;outYawVel=0;outPitch=.3}
- gOutside=outside;enterT=outside?0:enterT+dt;
- const holdOut=!outside&&kOut>0&&rr>RW-.9&&enterT<1.2;
- if(!outside&&!holdOut&&kOut>=.999){camYaw=viewYaw;yawVel=0}
- wasOut=outside;if(outside)kOut=Math.min(1,kOut+dt/1.8);else if(!holdOut)kOut=Math.max(0,kOut-dt/1.8);
+ /* câmera em terceira pessoa atrás do gnomo, dentro e fora de casa */
+ ttime+=dt;
  const follow=len||(drv.mode==='drive'&&Math.abs(CAR.S.speed)>.6);
- if(outside&&(kOut<1||(follow&&ttime-lastLook>1.2))){const wv=kOut<1?1.4:drv.mode==='drive'?2.2:1.6,dv=Math.atan2(Math.sin(P.face+Math.PI-outYaw),Math.cos(P.face+Math.PI-outYaw));outYawVel+=(wv*wv*dv-2*wv*outYawVel)*dt}else outYawVel*=1-Math.min(1,dt*6);
+ if(follow&&ttime-lastLook>1.2){const wv=drv.mode==='drive'?2.2:1.6,dv=Math.atan2(Math.sin(P.face+Math.PI-outYaw),Math.cos(P.face+Math.PI-outYaw));outYawVel+=(wv*wv*dv-2*wv*outYawVel)*dt}else outYawVel*=1-Math.min(1,dt*6);
  outYaw+=outYawVel*dt;
- cutAmt.value=0;  /* sem corte da parede */
- extS+=(sm(RW-.4,RW+3,rr)-extS)*Math.min(1,dt*(exitT<3.2?.9:2));
  doorVel+=((doorOpen?OPEN:0)-doorAng)*60*dt-doorVel*9*dt;doorAng+=doorVel*dt;doorG.rotation.y=doorBase+doorAng;
  windU.value+=dt;
  const near=nearDoor(),msg=near?(doorOpen?'E: fechar a porta':'E: abrir a porta'):drv.mode==='drive'?(Math.abs(CAR.S.speed)<4?'E: sair do carro':''):drv.mode==='walk'&&nearCar()?'E: entrar no carro':'';if(st.textContent!==msg)st.textContent=msg;
- fades(dt);
-}
+ }
 function camHit(t,dir,maxD){const tIn=Math.hypot(t.x,t.z)<RW-.2;for(let d=.35;d<maxD;d+=.1){const x=t.x+dir.x*d,y=t.y+dir.y*d,z=t.z+dir.z*d,r=Math.hypot(x,z);
   const pa=(Math.atan2(x,z)/D+360)%360,vao=doorOpen&&Math.abs(angDiff(pa,DA))<DHALF-2.5&&y>.05&&y<2.2;  /* vão da porta aberta */
   if(r<RW-.3){if(t.y<LV-.2&&y>LV-.45&&y<HW+.3)return d;if(t.y>=LV-.2&&y<LV+.25)return d}
@@ -1216,30 +1153,23 @@ function camHit(t,dir,maxD){const tIn=Math.hypot(t.x,t.z)<RW-.2;for(let d=.35;d<
   const gx=Math.floor(x/TG),gz=Math.floor(z/TG);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const c of treeGrid.get((gx+i)+','+(gz+j))||[])if(y<c.top&&Math.hypot(x-c.x,z-c.z)<c.r-RAD+.3)return d}
  return maxD}
 function view(){
- const w=innerWidth,h=innerHeight;R.setSize(w,h);const span=Math.max(14.5,18.5*h/w)/zoom/2;
- const e=kOut*kOut*(3-2*kOut),kk=.4+.6*extS;
- /* lá fora o alvo não entra no batente: perto da porta ele fica no lado de fora até a transição começar */
- const hr=Math.hypot(hero.position.x,hero.position.z),ha=(Math.atan2(hero.position.x,hero.position.z)/D+360)%360,wd=sm(DHALF+10,DHALF,Math.abs(angDiff(ha,DA))),tr=1;
- const t=new V3(hero.position.x*kk,camY+2,hero.position.z*kk).lerp(new V3(hero.position.x*tr,shown+1.25+drv.zoom*.15,hero.position.z*tr),e);
- let bd=Math.atan2(Math.sin(outYaw-camYaw),Math.cos(outYaw-camYaw));
- if(e>0&&e<1&&blendD!==null){while(bd-blendD>Math.PI)bd-=2*Math.PI;while(bd-blendD<-Math.PI)bd+=2*Math.PI}
- blendD=bd;viewYaw=camYaw+bd*e;
- const pit=pitch+(outPitch-pitch)*e,fIn=5,fOut=58,fov=Math.exp(Math.log(fIn)+(Math.log(fOut)-Math.log(fIn))*e);
- const hIn=span,hOut=(outDist+drv.zoom)*Math.tan(fOut/2*D),hh=Math.exp(Math.log(hIn)+(Math.log(hOut)-Math.log(hIn))*e);
- let dist=hh/Math.tan(fov/2*D);
+ const w=innerWidth,h=innerHeight;R.setSize(w,h);const span=Math.max(14.5,18.5*h/w)/2;
+ const t=new V3(hero.position.x,shown+1.25+drv.zoom*.15,hero.position.z);
+ viewYaw=outYaw;const pit=outPitch,fov=58;
+ let dist=outDist+drv.zoom;
  const dir=new V3(Math.sin(viewYaw)*Math.cos(pit),Math.sin(pit),Math.cos(viewYaw)*Math.cos(pit));
- if(e>.8){const hit=Math.max(.7,camHit(t,dir,dist)-.3);camDS=hit<camDS?hit:camDS+(hit-camDS)*Math.min(1,lastDt*2.2);dist=Math.min(dist,camDS)}else camDS=dist;
- const dh=Math.hypot(dir.x,dir.z)||1;treePlane.normal.set(-dir.x/dh,0,-dir.z/dh);treePlane.constant=16+Math.max(0,(e-.93)/.07)*3000;
+ {const hit=Math.max(.7,camHit(t,dir,dist)-.3);camDS=hit<camDS?hit:camDS+(hit-camDS)*Math.min(1,lastDt*2.2);dist=Math.min(dist,camDS)}
+ const dh=Math.hypot(dir.x,dir.z)||1;treePlane.normal.set(-dir.x/dh,0,-dir.z/dh);treePlane.constant=3016;
  cam.fov=fov;cam.aspect=w/h;cam.position.copy(t).addScaledVector(dir,dist);cam.lookAt(t);
- const DH=22,farIn=dist+DH*Math.cos(pit)+(t.y+.3)*Math.sin(pit),far=farIn+(900-farIn)*e;
- cam.near=Math.max(.08,(dist-40)*(1-e)+.08*e);cam.far=far;cam.updateProjectionMatrix();cam.updateMatrixWorld();
- scene.fog.near=(farIn-5)*(1-e)+70*e;scene.fog.far=farIn*(1-e)+320*e;
- skyU.mode.value=e;skyU.yaw.value=viewYaw;skyU.aspect.value=w/h;skyU.span.value=span;skyU.hor.value=(DH*Math.sin(pit)-(t.y+.3)*Math.cos(pit))/span;skyU.tanH.value=Math.tan(fov/2*D);
+ const DH=22,far=900;
+ cam.near=.08;cam.far=far;cam.updateProjectionMatrix();cam.updateMatrixWorld();
+ scene.fog.near=70;scene.fog.far=320;
+ skyU.mode.value=1;skyU.yaw.value=viewYaw;skyU.aspect.value=w/h;skyU.span.value=span;skyU.hor.value=(DH*Math.sin(pit)-(t.y+.3)*Math.cos(pit))/span;skyU.tanH.value=Math.tan(fov/2*D);
  const me=cam.matrixWorld.elements;skyU.cR.value.set(me[0],me[1],me[2]);skyU.cU.value.set(me[4],me[5],me[6]);skyU.cF.value.set(-me[8],-me[9],-me[10]);
  const pr=R.getPixelRatio();if(rt.width!==Math.round(w*pr)||rt.height!==Math.round(h*pr))rt.setSize(Math.round(w*pr),Math.round(h*pr));postSize(rt.width,rt.height);
- dofU.res.value.set(rt.width,rt.height);dofU.near.value=cam.near;dofU.far.value=far;dofU.maxR.value=7*pr;dofU.s0.value=5+4*e;dofU.s1.value=13+25*e;
+ dofU.res.value.set(rt.width,rt.height);dofU.near.value=cam.near;dofU.far.value=far;dofU.maxR.value=7*pr;dofU.s0.value=9;dofU.s1.value=38;
  const focus=hero.position.clone().add(new V3(0,.8,0)).sub(cam.position).dot(dir.clone().negate());dofU.focus.value=focus;
- updateGrass(cam,focus,12+4*e,e);lampUpdate(hero.position);
+ updateGrass(cam,focus,16,1);lampUpdate(hero.position);
  /* luz do sol fixa no mundo; a área de sombra acompanha o gnomo em passos de um texel (não treme) */
  {dayNight();skyU.time.value=ttime;const ax=new V3().crossVectors(LIGHT_DIR,new V3(0,1,0)).normalize(),ay=new V3().crossVectors(ax,LIGHT_DIR),tx=t.dot(ax),ty=t.dot(ay),tz=t.dot(LIGHT_DIR),tex=48/4096;
   const c=ax.clone().multiplyScalar(Math.round(tx/tex)*tex).addScaledVector(ay,Math.round(ty/tex)*tex).addScaledVector(LIGHT_DIR,tz);
@@ -1250,7 +1180,7 @@ let last=performance.now();
 let errN=0;R.setAnimationLoop(now=>{const dt=Math.min(.05,(now-last)/1000);last=now;try{if(!paused)step(dt);view();frame()}catch(err){if(errN++<5)console.error(err)}});
 window.__exp={scene,blocks,doorG,CAR,chunks,treeGrid,LAMPS,trunkMat,grassNear,grassFar,hero,ARMS,PS,lamps,START,door:{hingeL,hingeR,doorW,doorBase,OPEN},pathPts:PATHS.map(c=>c.points.map(p=>[p.x,p.z]))};
 bPlay.disabled=false;document.getElementById('psub').textContent='Um gnomo, uma árvore e muitos cogumelos.';
-window.__g={sunYaw:()=>Math.atan2(SUN_DIR.x,SUN_DIR.z)*180/Math.PI+180,car:CAR,drv,carKey:()=>carKey(),setHour(h){hour=h},near:()=>nearDoor(),clickDoorAt(x,y){return clickDoor({clientX:x,clientY:y})},view,setOut(y,p,d){outYaw=y*D;outPitch=p;if(d)outDist=d;lastLook=ttime},yaw:()=>viewYaw,outInfo:()=>({k:+kOut.toFixed(2),outYaw:+(outYaw/D).toFixed(0),fov:+cam.fov.toFixed(1),dist:+cam.position.distanceTo(hero.position).toFixed(1)}),P,keys,down,step,draw(){view();frame()},stop(){R.setAnimationLoop(null)},cam(o,p,z){offset=o;pitch=p;zoom=z||1},fades:()=>blocks.map(b=>b.name+':'+b.op.toFixed(2)).join(' '),info:()=>({portaH:+doorCutH().toFixed(2),yaw:Math.round(((camYaw/D)%360+360)%360),cut:+cutAmt.value.toFixed(2),door:+(doorAng/OPEN).toFixed(2),near:grassNear.count,far:grassFar.count,ext:+extS.toFixed(2)})};
+window.__g={sunYaw:()=>Math.atan2(SUN_DIR.x,SUN_DIR.z)*180/Math.PI+180,car:CAR,drv,carKey:()=>carKey(),setHour(h){hour=h},near:()=>nearDoor(),clickDoorAt(x,y){return clickDoor({clientX:x,clientY:y})},view,setOut(y,p,d){outYaw=y*D;outPitch=p;if(d)outDist=d;lastLook=ttime},yaw:()=>viewYaw,outInfo:()=>({outYaw:+(outYaw/D).toFixed(0),fov:+cam.fov.toFixed(1),dist:+cam.position.distanceTo(hero.position).toFixed(1)}),P,keys,down,step,draw(){view();frame()},stop(){R.setAnimationLoop(null)},info:()=>({door:+(doorAng/OPEN).toFixed(2),near:grassNear.count,far:grassFar.count})};
 }catch(e){document.getElementById('psub').textContent='Não foi possível carregar o jogo: '+e.message;console.error(e)}
 </script>
 </body>

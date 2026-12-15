@@ -13,12 +13,6 @@ const TALL := 1.9      # altura do gnomo
 const STEP := 0.45     # degrau máximo
 const DA := 333.75     # ângulo da porta
 const DHALF := 11.25   # meia largura da porta (graus)
-const CUT_LOW := 0.75
-const CUT_A := 0.8
-const CUT_B := 1.85
-const CUT_HIGH := HW + 2.0
-const DOOR_TOP := 2.9
-const CAM_LIM := 121.0
 const TG := 10.0       # tamanho da grade de colisores das árvores
 
 static func sm(a: float, b: float, v: float) -> float:

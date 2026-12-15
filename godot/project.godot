@@ -91,14 +91,6 @@ environment/defaults/default_clear_color=Color(0.623, 0.721, 0.454, 1)
 
 [shader_globals]
 
-cut_yaw={
-"type": "float",
-"value": 0.0
-}
-cut_amt={
-"type": "float",
-"value": 1.0
-}
 tree_plane={
 "type": "vec4",
 "value": Vector4(0, 0, -1, 10000)

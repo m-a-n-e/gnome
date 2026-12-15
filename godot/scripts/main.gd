@@ -1,6 +1,5 @@
 # Gnomo na Torre — jogabilidade (versão Godot do protótipo).
-# Física própria em coordenadas polares (escada, andares, parede e porta), câmera de dentro com corte da parede,
-# câmera de fora em terceira pessoa, transição suave entre as duas, carro com rig e o ciclo de dia e noite.
+# Física própria em coordenadas polares (escada, andar, parede e porta), câmera em terceira pessoa (dentro e fora), carro com rig e o ciclo de dia e noite.
 extends Node3D
 
 
@@ -26,7 +25,6 @@ const G := 20.0
 
 # ---------- superfícies: escadas e andares ----------
 var surfaces: Array = []
-var blocks: Array = []
 var trees: Dictionary = {}   # grade de colisores
 var tree_list: Array = []
 
@@ -41,15 +39,8 @@ var door_vel := 0.0
 
 # ---------- câmera ----------
 var paused := true
-var cam_side := -1.0
-var cam_yaw_ref := 0.0
-var cut_amt := 1.0
-var cut_yaw := 0.0
-var enter_t := 0.0
-var blend_d = null
 var cam_ds := 6.0
 var last_dt := 0.016
-var k_out := 0.0
 var out_yaw := 0.0
 var out_yaw_vel := 0.0
 var out_pitch := 0.3
@@ -57,19 +48,9 @@ var out_dist := 5.5
 var last_look := -9.0
 var view_yaw := 0.0
 var ttime := 0.0
-var was_out := false
 var jump_q := false
-var offset := 0.0
-var pitch := 0.42
-var zoom := 1.0
-var yaw_vel := 0.0
-var exit_t := 99.0
-var was_inside := true
-var ext_s := 0.0
 var land_t := 0.0
 var shown := 0.0
-var cam_yaw := 0.0
-var cam_y := 0.0
 var cur_anim := ""
 var wind := 0.0
 
@@ -131,9 +112,7 @@ func _ready() -> void:
 	setup_tod()
 	path_lights = world.get_node("Luzes/PostesDoCaminho").get_children()
 	reset_hero()
-	cam_yaw = (Rules.DA - Rules.CAM_LIM) * Rules.D
-	cut_yaw = cam_yaw; cam_yaw_ref = cam_yaw; view_yaw = cam_yaw
-	k_out = 1.0; out_yaw = P.face + PI; view_yaw = out_yaw; cut_amt = 0.0  # câmera sempre a de fora (terceira pessoa)
+	out_yaw = P.face + PI; view_yaw = out_yaw  # câmera em terceira pessoa atrás do gnomo
 	ui.play_pressed.connect(resume)
 	ui.restart_pressed.connect(func(): reset_hero(); resume())
 	ui.show_start()
@@ -147,19 +126,18 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if paused:
 		return
-	if ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and k_out >= 0.5:
+	if ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		out_yaw -= ev.relative.x * 0.0026
 		out_pitch = clampf(out_pitch + ev.relative.y * 0.002, -0.1, 1.0)
 		last_look = ttime
 	elif ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			var dy := -1.0 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
-			if k_out > 0.5: out_dist = clampf(out_dist + dy * 0.4, 3.0, 11.0)
-			else: zoom = clampf(zoom - dy * 0.1, 0.55, 1.8)
+			out_dist = clampf(out_dist + dy * 0.4, 3.0, 11.0)
 		elif ev.button_index == MOUSE_BUTTON_LEFT:
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			elif k_out > 0.5:
+			else:
 				click_door()
 	elif ev.is_action_pressed("jump"):
 		jump_q = true
@@ -187,7 +165,6 @@ func resume() -> void:
 func reset_hero() -> void:
 	car_exit_now()
 	P.x = START.x; P.y = 0.0; P.z = START.z; P.vy = 0.0; P.ground = true; P.face = 0.0
-	offset = 0.0
 
 func play(n: String, blend := 0.12, speed := 1.0, at := -1.0) -> void:
 	if cur_anim != n:
@@ -203,40 +180,19 @@ func setup_surfaces() -> void:
 	var bnodes := {}
 	for n in world.get_node("Casa/Interior/Blocos").get_children():
 		bnodes[n.get_meta("block_name")] = n
-	var i := 0
-	# escadas coladas na parede e mezaninos do lado da porta (mesmo desenho do gerador)
-	var hole_end := 18.0 + ST_SPAN - ST_SPAN / ST_N
+	# escada suspensa colada na parede e o andar de cima com o vão dela (mesmo desenho do gerador)
+	var hole_end := 32.0 + ST_SPAN - ST_SPAN / ST_N
 	var layout := [
-		{name = "escada 1", stair = true, a0 = Rules.DA + 18.0, sgn = 1.0, y0 = 0.0, y1 = Rules.LV},
-		{name = "andar 1", stair = false, full = true, y0 = Rules.LV, hole = [16.0, hole_end]}]
+		{name = "escada 1", stair = true, a0 = Rules.DA + 32.0, sgn = 1.0, y0 = 0.0, y1 = Rules.LV},
+		{name = "andar 1", stair = false, full = true, y0 = Rules.LV, hole = [30.0, hole_end]}]
 	for spec in layout:
 		if not bnodes.has(spec.name): continue
-		var mi: MeshInstance3D = bnodes[spec.name]
-		var opaque: ShaderMaterial = mi.material_override
-		var fade := ShaderMaterial.new()
-		fade.shader = load("res://shaders/block_fade.gdshader")
-		for p in ["rough", "tint"]:
-			fade.set_shader_parameter(p, opaque.get_shader_parameter(p))
-		# corpo de colisão só para os raios que decidem o esmaecimento
-		var body := StaticBody3D.new()
-		body.collision_layer = 1 << (i + 1)
-		body.collision_mask = 0
-		var cs := CollisionShape3D.new()
-		var shape: ConcavePolygonShape3D = mi.mesh.create_trimesh_shape()
-		shape.backface_collision = true
-		cs.shape = shape
-		body.add_child(cs)
-		mi.add_child(body)
-		var bl := {name = spec.name, mesh = mi, opaque = opaque, fade = fade, op = 1.0, hold = 0.0, layer = 1 << (i + 1)}
-		blocks.append(bl)
 		var sf: Dictionary = spec.duplicate()
-		sf.block = bl
 		if sf.stair:
 			sf.n = ST_N; sf.da = ST_SPAN / ST_N; sf.rise = (sf.y1 - sf.y0) / ST_N
 		surfaces.append(sf)
-		i += 1
 
-const SR0 := Rules.RW - 1.25
+const SR0 := Rules.RW - 1.85
 const SR1 := Rules.RW - 0.02
 const MEZ_C := 0.4
 const ST_N := 18
@@ -269,7 +225,7 @@ func surf_h(s: Dictionary, d: float) -> float:
 
 func surf_under(s: Dictionary, h: float) -> float:
 	if s.stair:
-		return s.y0   # escada maciça contra a parede
+		return h - 0.38   # escada suspensa: dá para passar por baixo onde ela já está alta
 	return h - 0.42
 
 func add_tree_collider(x: float, z: float, r: float, c: float, top: float) -> void:
@@ -366,11 +322,6 @@ func try_move(nx: float, nz: float) -> bool:
 	return true
 
 # ================= porta =================
-func door_safe_amt() -> float:
-	var d := maxf(0.0, absf(Rules.ang_diff(cam_yaw_ref / Rules.D, Rules.DA)) - Rules.DHALF - 2.0) * Rules.D
-	var f := Rules.CUT_LOW + (Rules.CUT_HIGH - Rules.CUT_LOW) * Rules.sm(Rules.CUT_A, Rules.CUT_B, d)
-	return 1.0 if f >= Rules.DOOR_TOP else (Rules.CUT_HIGH - Rules.DOOR_TOP) / (Rules.CUT_HIGH - f)
-
 func near_door() -> bool:
 	if P.y > 1.2 or drv.mode != "walk": return false
 	var leaf := door.to_global(Vector3(door_w / 2.0, 1.0, 0.0))
@@ -633,7 +584,6 @@ func step(dt: float) -> void:
 		if not try_move(P.x + vx * sp, P.z + vz * sp):
 			try_move(P.x + vx * sp, P.z); try_move(P.x, P.z + vz * sp)
 		P.face = Rules.turn(P.face, atan2(vx, vz), minf(1.0, dt * 14.0))
-		offset *= 1.0 - minf(1.0, dt * 2.0)
 	if jump_q and P.ground:
 		P.vy = VJ; P.ground = false; play("Jump", 0.05, 0.9, 0.32); land_t = 0.0
 	jump_q = false
@@ -686,48 +636,16 @@ func step(dt: float) -> void:
 	else:
 		car_gnome(dt, f)
 		P.x = hero.global_position.x; P.z = hero.global_position.z; P.y = Rules.ground_y(P.x, P.z); P.ground = true; P.face = S.yaw; shown = hero.global_position.y
-	var rr := Vector2(P.x, P.z).length(); var inside := rr < Rules.RW - 0.3
-	if inside:
-		offset *= 1.0 - minf(1.0, dt * 3.0); pitch += (0.42 - pitch) * minf(1.0, dt * 3.0)
-	# dentro de casa a câmera fica a pelo menos CAM_LIM graus da porta, para o corte nunca atravessá-la
-	var tgt := atan2(P.x, P.z) + offset
-	if was_inside and not inside: exit_t = 0.0
-	exit_t += dt; was_inside = inside
-	if inside:
-		var dd := Rules.ang_diff(tgt / Rules.D, Rules.DA)
-		if absf(dd) < Rules.CAM_LIM:
-			if absf(dd) > 14: cam_side = signf(dd)
-			tgt = (Rules.DA + cam_side * Rules.CAM_LIM) * Rules.D
-		else:
-			cam_side = signf(dd)
-	# mola criticamente amortecida: começa e termina devagar; na saída fica bem mais lenta
-	var w := 1.15 if exit_t < 3.2 else (5.0 if inside and cut_amt < 0.9 else 3.2)
-	var dy := atan2(sin(tgt - cam_yaw), cos(tgt - cam_yaw))
-	yaw_vel += (w * w * dy - 2.0 * w * yaw_vel) * dt; cam_yaw += yaw_vel * dt
-	cam_y += ((P.y if P.ground else minf(P.y, cam_y + 1.0)) - cam_y) * minf(1.0, dt * 3.0)
-	cut_yaw = cam_yaw; cam_yaw_ref = cam_yaw
-	# fora da árvore: câmera em terceira pessoa atrás do gnomo
+	# câmera em terceira pessoa atrás do gnomo, dentro e fora de casa
 	ttime += dt
-	var outside := true  # dentro de casa a câmera continua a mesma de fora
-	if outside and not was_out and k_out < 0.01:
-		out_yaw = view_yaw; out_yaw_vel = 0.0; out_pitch = 0.3
-	enter_t = 0.0 if outside else enter_t + dt
-	var hold_out := not outside and k_out > 0 and rr > Rules.RW - 0.9 and enter_t < 1.2
-	if not outside and not hold_out and k_out >= 0.999:
-		cam_yaw = view_yaw; yaw_vel = 0.0
-	was_out = outside
-	if outside: k_out = minf(1.0, k_out + dt / 1.8)
-	elif not hold_out: k_out = maxf(0.0, k_out - dt / 1.8)
 	var follow: bool = len_ > 0 or (drv.mode == "drive" and absf(S.speed) > 0.6)
-	if outside and (k_out < 1.0 or (follow and ttime - last_look > 1.2)):
-		var wv := 1.4 if k_out < 1.0 else (2.2 if drv.mode == "drive" else 1.6)
+	if follow and ttime - last_look > 1.2:
+		var wv := 2.2 if drv.mode == "drive" else 1.6
 		var dv := atan2(sin(P.face + PI - out_yaw), cos(P.face + PI - out_yaw))
 		out_yaw_vel += (wv * wv * dv - 2.0 * wv * out_yaw_vel) * dt
 	else:
 		out_yaw_vel *= 1.0 - minf(1.0, dt * 6.0)
 	out_yaw += out_yaw_vel * dt
-	cut_amt = 0.0  # sem corte da parede
-	ext_s += (Rules.sm(Rules.RW - 0.4, Rules.RW + 3.0, rr) - ext_s) * minf(1.0, dt * (0.9 if exit_t < 3.2 else 2.0))
 	door_vel += ((OPEN if door_open else 0.0) - door_ang) * 60.0 * dt - door_vel * 9.0 * dt
 	door_ang += door_vel * dt
 	door.rotation.y = door_base + door_ang
@@ -738,37 +656,6 @@ func step(dt: float) -> void:
 	elif drv.mode == "drive": msg = "E: sair do carro" if absf(S.speed) < 4.0 else ""
 	elif drv.mode == "walk" and near_car(): msg = "E: entrar no carro"
 	ui.set_prompt(msg)
-	fades(dt)
-
-# ---------- esmaecer escada/andar que tapa o gnomo ----------
-var last_mine = null
-func fades(dt: float) -> void:
-	var to_cam := (cam.global_position - hero.global_position).normalized()
-	var side := Vector3(to_cam.z, 0, -to_cam.x).normalized()
-	var mine = null
-	if P.ground:
-		var su = support(P.x, P.z, P.y).s
-		mine = su.block if su != null else null
-		last_mine = mine
-	var own = mine if P.ground else last_mine
-	var space := get_world_3d().direct_space_state
-	for b in blocks:
-		var hit := false
-		if b != own:
-			var n := 0; var core := 0
-			for o in [[0.55, 0.0], [1.1, 0.0], [1.6, 0.0], [1.1, 0.3], [1.1, -0.3]]:
-				var from: Vector3 = hero.global_position + Vector3(0, o[0], 0) + side * o[1] + to_cam * 0.45
-				var q := PhysicsRayQueryParameters3D.create(from, from + to_cam * 60.0, b.layer)
-				q.hit_back_faces = true
-				if not space.intersect_ray(q).is_empty():
-					n += 1
-					if o[1] == 0.0 and o[0] < 1.5: core += 1
-			hit = core >= 2 or n >= 4
-		b.hold = 0.35 if hit else b.hold - dt
-		b.op += ((0.2 if b.hold > 0 else 1.0) - b.op) * minf(1.0, dt * 9.0)
-		var faded: bool = b.op < 0.97
-		b.mesh.material_override = b.fade if faded else b.opaque
-		if faded: b.fade.set_shader_parameter("alpha", b.op)
 
 # ---------- câmera ----------
 func cam_hit(t: Vector3, dir: Vector3, max_d: float) -> float:
@@ -791,49 +678,30 @@ func cam_hit(t: Vector3, dir: Vector3, max_d: float) -> float:
 func view() -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var w := vs.x; var h := vs.y
-	var span := maxf(14.5, 18.5 * h / w) / zoom / 2.0
-	var e := k_out * k_out * (3.0 - 2.0 * k_out); var kk := 0.4 + 0.6 * ext_s
+	var span := maxf(14.5, 18.5 * h / w) / 2.0
 	var hp := hero.global_position
-	var hr := Vector2(hp.x, hp.z).length(); var ha := Rules.polar(hp.x, hp.z).y
-	var wd := Rules.sm(Rules.DHALF + 10, Rules.DHALF, absf(Rules.ang_diff(ha, Rules.DA)))
-	var tr := 1.0
-	var t := Vector3(hp.x * kk, cam_y + 2.0, hp.z * kk).lerp(Vector3(hp.x * tr, shown + 1.25 + drv.zoom * 0.15, hp.z * tr), e)
-	var bd := atan2(sin(out_yaw - cam_yaw), cos(out_yaw - cam_yaw))
-	if e > 0 and e < 1 and blend_d != null:
-		while bd - blend_d > PI: bd -= TAU
-		while bd - blend_d < -PI: bd += TAU
-	blend_d = bd
-	view_yaw = cam_yaw + bd * e
-	var pit := pitch + (out_pitch - pitch) * e
-	var f_in := 5.0; var f_out := 58.0
-	var fov := exp(log(f_in) + (log(f_out) - log(f_in)) * e)
-	var h_in := span; var h_out: float = (out_dist + drv.zoom) * tan(f_out / 2.0 * Rules.D)
-	var hh := exp(log(h_in) + (log(h_out) - log(h_in)) * e)
-	var dist := hh / tan(fov / 2.0 * Rules.D)
+	var t := Vector3(hp.x, shown + 1.25 + drv.zoom * 0.15, hp.z)
+	view_yaw = out_yaw
+	var pit := out_pitch
+	var fov := 58.0
+	var dist: float = out_dist + drv.zoom
 	var dir := Vector3(sin(view_yaw) * cos(pit), sin(pit), cos(view_yaw) * cos(pit))
-	if e > 0.8:
-		var hit := maxf(0.7, cam_hit(t, dir, dist) - 0.3)
-		cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, last_dt * 2.2)
-		dist = minf(dist, cam_ds)
-	else:
-		cam_ds = dist
+	var hit := maxf(0.7, cam_hit(t, dir, dist) - 0.3)
+	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, last_dt * 2.2)
+	dist = minf(dist, cam_ds)
 	var dh := Vector2(dir.x, dir.z).length()
 	if dh == 0.0: dh = 1.0
-	RenderingServer.global_shader_parameter_set("tree_plane", Vector4(-dir.x / dh, 0, -dir.z / dh, 16.0 + maxf(0.0, (e - 0.93) / 0.07) * 3000.0))
-	RenderingServer.global_shader_parameter_set("cut_yaw", cut_yaw)
-	RenderingServer.global_shader_parameter_set("cut_amt", cut_amt)
+	RenderingServer.global_shader_parameter_set("tree_plane", Vector4(-dir.x / dh, 0, -dir.z / dh, 3016.0))
 	RenderingServer.global_shader_parameter_set("wind_time", wind)
 	cam.fov = fov
 	cam.global_position = t + dir * dist
 	cam.look_at(t, Vector3.UP)
 	var DH := 22.0
-	var far_in := dist + DH * cos(pit) + (t.y + 0.3) * sin(pit)
-	var far := far_in + (900.0 - far_in) * e
-	cam.near = maxf(0.08, (dist - 40.0) * (1.0 - e) + 0.08 * e)
-	cam.far = far
-	env.fog_depth_begin = (far_in - 5.0) * (1.0 - e) + 70.0 * e
-	env.fog_depth_end = far_in * (1.0 - e) + 320.0 * e
-	sky_mat.set_shader_parameter("mode", e)
+	cam.near = 0.08
+	cam.far = 900.0
+	env.fog_depth_begin = 70.0
+	env.fog_depth_end = 320.0
+	sky_mat.set_shader_parameter("mode", 1.0)
 	sky_mat.set_shader_parameter("yaw", view_yaw)
 	sky_mat.set_shader_parameter("aspect", w / h)
 	sky_mat.set_shader_parameter("span", span)
@@ -844,15 +712,15 @@ func view() -> void:
 	# profundidade de campo: nítido na altura do gnomo
 	var focus := (hp + Vector3(0, 0.8, 0) - cam.global_position).dot(-dir)
 	var ca: CameraAttributesPractical = cam.attributes
-	var s0 := 5.0 + 4.0 * e; var s1 := 13.0 + 25.0 * e
+	var s0 := 9.0; var s1 := 38.0
 	ca.dof_blur_far_distance = focus + s0; ca.dof_blur_far_transition = s1
 	ca.dof_blur_near_distance = maxf(0.1, focus - s0); ca.dof_blur_near_transition = minf(s1, maxf(0.1, focus - s0))
-	update_grass(focus, 12.0 + 4.0 * e, e)
+	update_grass(focus, 16.0, 1.0)
 	day_night()
-	sun.directional_shadow_max_distance = lerpf(dist + 30.0, 70.0, e)
+	sun.directional_shadow_max_distance = 70.0
 	# raios de sol: névoa volumétrica bem fraca só lá fora, de dia (o sol atravessa as copas e forma feixes)
 	var day := Rules.sm(-0.02, 0.14, SUN_DIR.y)
-	env.volumetric_fog_density = 0.0035 * e * day
+	env.volumetric_fog_density = 0.0035 * day
 	env.volumetric_fog_enabled = env.volumetric_fog_density > 0.0001
 	ui.set_night(night_k)
 
