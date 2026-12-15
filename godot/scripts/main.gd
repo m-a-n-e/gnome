@@ -204,6 +204,7 @@ func setup_surfaces() -> void:
 		bnodes[n.get_meta("block_name")] = n
 	var i := 0
 	for spec in [["escada 1", 0.0, 150.0, 0.0, Rules.LV], ["andar 1", 150.0, 270.0, Rules.LV, Rules.LV], ["escada 2", 270.0, 420.0, Rules.LV, 2 * Rules.LV], ["andar 2", 60.0, 200.0, 2 * Rules.LV, 2 * Rules.LV]]:
+		if not bnodes.has(spec[0]): continue   # escada removida
 		var mi: MeshInstance3D = bnodes[spec[0]]
 		var opaque: ShaderMaterial = mi.material_override
 		var fade := ShaderMaterial.new()
