@@ -133,6 +133,7 @@ func _ready() -> void:
 	reset_hero()
 	cam_yaw = (Rules.DA - Rules.CAM_LIM) * Rules.D
 	cut_yaw = cam_yaw; cam_yaw_ref = cam_yaw; view_yaw = cam_yaw
+	k_out = 1.0; out_yaw = P.face + PI; view_yaw = out_yaw; cut_amt = 0.0  # câmera sempre a de fora (terceira pessoa)
 	ui.play_pressed.connect(resume)
 	ui.restart_pressed.connect(func(): reset_hero(); resume())
 	ui.show_start()
@@ -207,9 +208,7 @@ func setup_surfaces() -> void:
 	var hole_end := 18.0 + ST_SPAN - ST_SPAN / ST_N
 	var layout := [
 		{name = "escada 1", stair = true, a0 = Rules.DA + 18.0, sgn = 1.0, y0 = 0.0, y1 = Rules.LV},
-		{name = "mezanino 1", stair = false, y0 = Rules.LV, hole = [16.0, hole_end]},
-		{name = "escada 2", stair = true, a0 = Rules.DA - 18.0, sgn = -1.0, y0 = Rules.LV, y1 = 2 * Rules.LV},
-		{name = "mezanino 2", stair = false, y0 = 2 * Rules.LV, hole = [-hole_end, -16.0]}]
+		{name = "andar 1", stair = false, full = true, y0 = Rules.LV, hole = [16.0, hole_end]}]
 	for spec in layout:
 		if not bnodes.has(spec.name): continue
 		var mi: MeshInstance3D = bnodes[spec.name]
@@ -252,7 +251,7 @@ func in_surf(s: Dictionary, x: float, z: float, m := 0.0) -> bool:
 	if s.stair:
 		return surf_d(s, a) <= ST_SPAN - (0.5 if m > 0.0 else 0.0) and r >= SR0 + m and r <= SR1 + 0.4
 	var dir := Vector2(sin(Rules.DA * Rules.D), cos(Rules.DA * Rules.D))
-	if Vector2(x, z).dot(dir) < MEZ_C + m or r > Rules.RW + 0.4: return false
+	if (not s.get("full", false) and Vector2(x, z).dot(dir) < MEZ_C + m) or r > Rules.RW + 0.4: return false
 	var dd := Rules.ang_diff(a, Rules.DA)
 	var h0: float = s.hole[0]; var h1: float = s.hole[1]
 	if m > 0.0:   # a ponta perto da porta ganha folga; a outra é a saída da escada
@@ -709,7 +708,7 @@ func step(dt: float) -> void:
 	cut_yaw = cam_yaw; cam_yaw_ref = cam_yaw
 	# fora da árvore: câmera em terceira pessoa atrás do gnomo
 	ttime += dt
-	var outside := rr > Rules.rout(Rules.polar(P.x, P.z).y) + 0.2
+	var outside := true  # dentro de casa a câmera continua a mesma de fora
 	if outside and not was_out and k_out < 0.01:
 		out_yaw = view_yaw; out_yaw_vel = 0.0; out_pitch = 0.3
 	enter_t = 0.0 if outside else enter_t + dt
@@ -727,7 +726,7 @@ func step(dt: float) -> void:
 	else:
 		out_yaw_vel *= 1.0 - minf(1.0, dt * 6.0)
 	out_yaw += out_yaw_vel * dt
-	cut_amt = minf(cut_amt + ((1.0 if inside else 0.0) - cut_amt) * minf(1.0, dt * (3.6 if inside else 2.2)), door_safe_amt())
+	cut_amt = 0.0  # sem corte da parede
 	ext_s += (Rules.sm(Rules.RW - 0.4, Rules.RW + 3.0, rr) - ext_s) * minf(1.0, dt * (0.9 if exit_t < 3.2 else 2.0))
 	door_vel += ((OPEN if door_open else 0.0) - door_ang) * 60.0 * dt - door_vel * 9.0 * dt
 	door_ang += door_vel * dt
@@ -755,7 +754,7 @@ func fades(dt: float) -> void:
 	var space := get_world_3d().direct_space_state
 	for b in blocks:
 		var hit := false
-		if b != own and k_out < 0.3:
+		if b != own:
 			var n := 0; var core := 0
 			for o in [[0.55, 0.0], [1.1, 0.0], [1.6, 0.0], [1.1, 0.3], [1.1, -0.3]]:
 				var from: Vector3 = hero.global_position + Vector3(0, o[0], 0) + side * o[1] + to_cam * 0.45
@@ -773,11 +772,17 @@ func fades(dt: float) -> void:
 
 # ---------- câmera ----------
 func cam_hit(t: Vector3, dir: Vector3, max_d: float) -> float:
+	var t_in := Vector2(t.x, t.z).length() < Rules.RW - 0.2
 	var d := 0.35
 	while d < max_d:
 		var p := t + dir * d
 		var r := Vector2(p.x, p.z).length()
-		if p.y < Rules.HW + 1 and r < Rules.rout(Rules.polar(p.x, p.z).y) + 0.35: return d
+		var pa := Rules.polar(p.x, p.z).y
+		var vao := door_open and absf(Rules.ang_diff(pa, Rules.DA)) < Rules.DHALF - 2.5 and p.y > 0.05 and p.y < 2.2  # vão da porta aberta
+		if r < Rules.RW - 0.3:  # oco do tronco: só o piso de cima bloqueia
+			if t.y < Rules.LV - 0.2 and p.y > Rules.LV - 0.45 and p.y < Rules.HW + 0.3: return d
+			if t.y >= Rules.LV - 0.2 and p.y < Rules.LV + 0.25: return d
+		elif not vao and p.y < Rules.HW + (0.3 if t_in else 1.0) and r < Rules.rout(pa) + 0.35: return d
 		for c in trees_near(p.x, p.z):
 			if p.y < c.top and Vector2(p.x - c.x, p.z - c.z).length() < c.r - Rules.RAD + 0.3: return d
 		d += 0.1
@@ -791,7 +796,7 @@ func view() -> void:
 	var hp := hero.global_position
 	var hr := Vector2(hp.x, hp.z).length(); var ha := Rules.polar(hp.x, hp.z).y
 	var wd := Rules.sm(Rules.DHALF + 10, Rules.DHALF, absf(Rules.ang_diff(ha, Rules.DA)))
-	var tr := (hr + wd * maxf(0.0, Rules.rout(Rules.DA) + 1.1 - hr)) / (hr if hr > 0 else 1.0)
+	var tr := 1.0
 	var t := Vector3(hp.x * kk, cam_y + 2.0, hp.z * kk).lerp(Vector3(hp.x * tr, shown + 1.25 + drv.zoom * 0.15, hp.z * tr), e)
 	var bd := atan2(sin(out_yaw - cam_yaw), cos(out_yaw - cam_yaw))
 	if e > 0 and e < 1 and blend_d != null:

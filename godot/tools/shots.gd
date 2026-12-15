@@ -98,9 +98,7 @@ func run() -> void:
 		var route := []
 		route.append([Rules.DA + 10.0, 3.0]); route.append([Rules.DA + 16.0, 4.9])
 		for k in range(0, 21): route.append([Rules.DA + 18.0 + k * 3.0, 4.9])
-		route.append([Rules.DA + 76.0, 3.6]); route.append([Rules.DA + 40.0, 2.6]); route.append([Rules.DA - 10.0, 3.0]); route.append([Rules.DA - 16.0, 4.9])
-		for k in range(0, 21): route.append([Rules.DA - 18.0 - k * 3.0, 4.9])
-		route.append([Rules.DA - 76.0, 3.6]); route.append([Rules.DA - 30.0, 2.4])
+		route.append([Rules.DA + 76.0, 3.6]); route.append([Rules.DA + 140.0, 2.0]); route.append([Rules.DA + 200.0, 4.5]); route.append([Rules.DA - 40.0, 3.0]); route.append([Rules.DA + 30.0, 3.0])
 		place(Rules.DA + 180.0, 1.0); sim(0.5)
 		var k := 0
 		for w in route:
@@ -113,7 +111,7 @@ func run() -> void:
 				main.step(1.0 / 60.0)
 			var pa := Rules.polar(main.P.x, main.P.z)
 			print("alvo %.0f/%.1f -> ang %.1f r %.2f y %.2f" % [Rules.ang_diff(w[0], Rules.DA), w[1], Rules.ang_diff(pa.y, Rules.DA), pa.x, main.P.y])
-			if k in [10, 23, 35, 49]:
+			if k in [10, 23, 25, 27]:
 				main.view(); await shot("subir%d" % k)
 			k += 1
 	elif sc == "moldura":

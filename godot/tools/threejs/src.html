@@ -797,7 +797,7 @@ function carPush(x,z){const S=CAR.S;for(const [cx,cz] of carCircles(S.x,S.z,S.ya
 
 /* ---------- interior: piso, poste, lanternas ---------- */
 {const b=new Bld();for(let x=-RW;x<RW;x+=.55){const h=Math.sqrt(Math.max(0,(RW+.05)**2-Math.max(x*x,(x+.55)**2)));if(h>.1)b.put(new THREE.BoxGeometry(.53,.22,2*h).translate(x+.275,-.11,0),['#b07f50','#9a6a42','#a8764b'][(rnd()*3)|0],.03)}mesh(b,vmat(),false)}
-const lamps=[[DA-45,2.4],[DA+45,5.3],[DA+40,9.0]];
+const lamps=[[DA-45,2.4],[DA+150,2.4],[DA-70,5.8]];
 {const b=new Bld(),gl=new Bld();
  {const nb=new Bld();nb.put(new THREE.CylinderGeometry(RC,RC+.04,HW-.3,8).translate(0,(HW-.3)/2,0),'#8a5a36',.03).put(new THREE.CylinderGeometry(RC+.02,.62,.55,8).translate(0,.27,0),'#7a4f30');
  for(let y=1.2;y<HW-.5;y+=1.8)nb.put(new THREE.CylinderGeometry(RC+.05,RC+.05,.09,8).translate(0,y,0),'#3a3836',.02);
@@ -876,13 +876,11 @@ const SR0=RW-1.25,SR1=RW-.02,MEZ_C=.4,ST_N=18,ST_SPAN=60,ST_DA=ST_SPAN/ST_N;
 const DIRD=new V3(Math.sin(DA*D),0,Math.cos(DA*D)),SIDE=new V3(DIRD.z,0,-DIRD.x);
 const IN_LAYOUT=[ /* escada: começa em a0 e sobe no sentido sgn; mezanino: corda a MEZ_C do centro, com o vão da escada de baixo */
  {name:'escada 1',kind:'stair',a0:DA+18,sgn:1,y0:0,y1:LV},
- {name:'mezanino 1',kind:'floor',y:LV,hole:[16,18+ST_SPAN-ST_DA]},
- {name:'escada 2',kind:'stair',a0:DA-18,sgn:-1,y0:LV,y1:2*LV},
- {name:'mezanino 2',kind:'floor',y:2*LV,hole:[-(18+ST_SPAN-ST_DA),-16]}];
+ {name:'andar 1',kind:'floor',y:LV,full:true,hole:[16,18+ST_SPAN-ST_DA]}];   /* um andar só, cobrindo o tronco todo, com o vão da escada */
 /* pertence à superfície? m encolhe a área (para o gnomo não passar do corrimão) */
 function inSurf(s,x,z,m=0){const r=Math.hypot(x,z),a=(Math.atan2(x,z)/D+360)%360;
  if(s.kind==='stair'){const d=((s.sgn*(a-s.a0))%360+360)%360;return d<=ST_SPAN-(m>0?.5:0)&&r>=SR0+m&&r<=SR1+.4}
- if(x*DIRD.x+z*DIRD.z<MEZ_C+m||r>RW+.4)return false;
+ if((!s.full&&x*DIRD.x+z*DIRD.z<MEZ_C+m)||r>RW+.4)return false;
  const dd=angDiff(a,DA);let h0=s.hole[0],h1=s.hole[1];if(m>0){if(Math.abs(h0)<Math.abs(h1))h0-=2;else h1+=2}return !(r>=SR0-.05-m&&dd>=h0&&dd<=h1)}
 function surfD(s,x,z){const a=(Math.atan2(x,z)/D+360)%360;return ((s.sgn*(a-s.a0))%360+360)%360}
 function stairWall(b,s){const {a0,sgn,y0,y1}=s,rise=(y1-y0)/ST_N,ang=d=>a0+sgn*d,line=d=>y0+(y1-y0)*d/ST_SPAN,qs=[],Q=(v,c)=>qs.push({v,c});
@@ -911,7 +909,7 @@ function mezzanine(b,s){const y=s.y,T=.22,qs=[],Q=(v,c)=>qs.push({v,c});
  const P=(x,z,yy)=>new V3(0,yy,0).addScaledVector(SIDE,x).addScaledVector(DIRD,z);
  const inside=(x,z)=>{const p=P(x,z,0);return inSurf(s,p.x,p.z,0)};
  /* tábuas paralelas à borda, cortadas no círculo e no vão da escada */
- let row=0;for(let z=MEZ_C;z<RW;z+=.42,row++){const zz=Math.min(z+.4,RW),hw=Math.sqrt(Math.max(0,RW*RW-z*z));let x=-hw,start=null;
+ let row=0;for(let z=s.full?-RW:MEZ_C;z<RW;z+=.42,row++){const zz=Math.min(z+.4,RW),hw=Math.sqrt(Math.max(0,RW*RW-z*z));let x=-hw,start=null;
   const col=new THREE.Color(['#b07f50','#a2714a','#a8764b'][row%3]);
   for(;x<=hw+.1;x+=.1){const ok=x<=hw&&inside(x,z+.2)&&inside(x,Math.min(zz,z+.38));
    if(ok&&start===null)start=x;
@@ -920,18 +918,18 @@ function mezzanine(b,s){const y=s.y,T=.22,qs=[],Q=(v,c)=>qs.push({v,c});
      Q([P(x0,z+.01,y-T),P(x1,z+.01,y-T),P(x1,zz-.01,y-T),P(x0,zz-.01,y-T)],new THREE.Color('#7a5232'))}
     start=null}}}
  /* viga da borda (corda) e mãos-francesas presas na parede */
- const hw=Math.sqrt(RW*RW-MEZ_C*MEZ_C),bc=new THREE.Color('#5a3b23');
+ const hw=Math.sqrt(RW*RW-MEZ_C*MEZ_C),bc=new THREE.Color('#5a3b23');if(!s.full){
  Q([P(-hw,MEZ_C-.08,y+.06),P(hw,MEZ_C-.08,y+.06),P(hw,MEZ_C-.08,y-.42),P(-hw,MEZ_C-.08,y-.42)],bc);
  Q([P(-hw,MEZ_C-.08,y-.42),P(hw,MEZ_C-.08,y-.42),P(hw,MEZ_C+.12,y-.42),P(-hw,MEZ_C+.12,y-.42)],bc.clone().multiplyScalar(.8));
  Q([P(-hw,MEZ_C-.08,y+.06),P(hw,MEZ_C-.08,y+.06),P(hw,MEZ_C+.04,y+.06),P(-hw,MEZ_C+.04,y+.06)],bc.clone().multiplyScalar(1.2));
- b.list.push(quadGeo(qs));
- for(const sx of [-1,1]){const xw=sx*(hw-.15);b.beam(P(xw,MEZ_C+.1,y-1.6),P(xw*.82,MEZ_C+.1,y-.4),.09,.08,'#6b4429',5)}
- for(const da of [-55,-25,25,55]){const a=DA+da;if(angDiff(a,DA)>=s.hole[0]-3&&angDiff(a,DA)<=s.hole[1]+3)continue;b.beam(at(a,RW-.05,y-1.5),at(a,RW-1.1,y-.3),.08,.07,'#6b4429',5)}
+ }b.list.push(quadGeo(qs));
+ if(!s.full)for(const sx of [-1,1]){const xw=sx*(hw-.15);b.beam(P(xw,MEZ_C+.1,y-1.6),P(xw*.82,MEZ_C+.1,y-.4),.09,.08,'#6b4429',5)}
+ for(const da of (s.full?[-150,-110,-70,-30,110,150,180]:[-55,-25,25,55])){const a=DA+da;if(angDiff(a,DA)>=s.hole[0]-3&&angDiff(a,DA)<=s.hole[1]+3)continue;b.beam(at(a,RW-.05,y-1.5),at(a,RW-1.1,y-.3),.08,.07,'#6b4429',5)}
  /* corrimão na borda */
- const cp=[];for(let x=-hw+.25;x<=hw-.25+1e-6;x+=(2*hw-.5)/18)cp.push(P(x,MEZ_C+.08,y));railNew(b,cp,cp.map(p=>p.clone().setY(y+.95)),1);
+ if(!s.full){const cp=[];for(let x=-hw+.25;x<=hw-.25+1e-6;x+=(2*hw-.5)/18)cp.push(P(x,MEZ_C+.08,y));railNew(b,cp,cp.map(p=>p.clone().setY(y+.95)),1)}
  /* corrimão em volta do vão da escada (o lado de cima fica aberto: é a saída) */
  const h0=s.hole[0],h1=s.hole[1],Rr=SR0-.1,ap=[];const nA=Math.ceil((h1-h0)/4);for(let k=0;k<=nA;k++)ap.push(at(DA+h0+(h1-h0)*k/nA,Rr,y));
- const lowEnd=s.name==='mezanino 1'?h0:h1; /* a ponta baixa da escada é a que fica perto da porta */
+ const lowEnd=Math.abs(h0)<Math.abs(h1)?h0:h1; /* a ponta baixa da escada é a que fica perto da porta */
  const rp=[];for(let r=Rr;r<=SR1-.1+1e-6;r+=.4)rp.push(at(DA+lowEnd,r,y));
  if(lowEnd===h0){railNew(b,[...rp].reverse().concat(ap.slice(1)),[...rp].reverse().concat(ap.slice(1)).map(p=>p.clone().setY(y+.95)),1)}
  else{railNew(b,ap.concat(rp.slice(1)),ap.concat(rp.slice(1)).map(p=>p.clone().setY(y+.95)),1)}}
@@ -1009,7 +1007,7 @@ function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
 
 /* ---------- entrada ---------- */
 const drv={mode:'walk',t:0,from:new V3(),to:new V3(),fy:0,ty:0,blend:0,zoom:0};
-let paused=true,gOutside=false,enterT=0,blendD=null,camDS=6,lastDt=.016,kOut=0,outYaw=0,outYawVel=0,outPitch=.3,outDist=5.5,lastLook=-9,viewYaw=0,ttime=0,wasOut=false;
+let paused=true,gOutside=false,enterT=0,blendD=null,camDS=6,lastDt=.016,kOut=1,outYaw=Math.PI,outYawVel=0,outPitch=.3,outDist=5.5,lastLook=-9,viewYaw=0,ttime=0,wasOut=false;
 const keys={};let jumpQ=false,offset=0,pitch=.42,zoom=1,drag=null;
 let carKey=()=>false,carExitNow=()=>{};
 const reset=()=>{carExitNow();Object.assign(P,START,{vy:0,ground:true,face:0});offset=0};
@@ -1146,7 +1144,7 @@ function fades(dt){
  if(P.ground)lastMine=mine;const own=P.ground?mine:lastMine;
  for(const b of blocks){let hit=false;
   /* só esmaece quando o bloco cobre de fato o corpo: raio do centro, ou a maioria dos raios */
-  if(b!==own&&kOut<.3){let n=0,core=0;for(const [dy,dx] of [[.55,0],[1.1,0],[1.6,0],[1.1,.3],[1.1,-.3]]){o.copy(hero.position).y+=dy;o.addScaledVector(side,dx);ray.set(o,toCam);ray.far=60;
+  if(b!==own){let n=0,core=0;for(const [dy,dx] of [[.55,0],[1.1,0],[1.6,0],[1.1,.3],[1.1,-.3]]){o.copy(hero.position).y+=dy;o.addScaledVector(side,dx);ray.set(o,toCam);ray.far=60;
    if(ray.intersectObject(b.mesh,false).some(h=>h.distance>.45)){n++;if(dx===0&&dy<1.5)core++}}hit=core>=2||n>=4}
   b.hold=hit?.35:b.hold-dt;
   b.op+=((b.hold>0?.2:1)-b.op)*Math.min(1,dt*9);
@@ -1195,7 +1193,7 @@ function step(dt){lastDt=dt;hour=(hour+dt/25*(keys.KeyT?40:1))%24;
  camY+=((P.ground?P.y:Math.min(P.y,camY+1))-camY)*Math.min(1,dt*3);
  cutYaw.value=camYaw;camYawRef=camYaw;
  /* fora da árvore: câmera em terceira pessoa atrás do gnomo */
- ttime+=dt;const outside=rr>Rout(((Math.atan2(P.x,P.z)/D)+360)%360)+.2;
+ ttime+=dt;const outside=true;  /* dentro de casa a câmera continua a mesma de fora */
  if(outside&&!wasOut&&kOut<.01){outYaw=viewYaw;outYawVel=0;outPitch=.3}
  gOutside=outside;enterT=outside?0:enterT+dt;
  const holdOut=!outside&&kOut>0&&rr>RW-.9&&enterT<1.2;
@@ -1204,22 +1202,23 @@ function step(dt){lastDt=dt;hour=(hour+dt/25*(keys.KeyT?40:1))%24;
  const follow=len||(drv.mode==='drive'&&Math.abs(CAR.S.speed)>.6);
  if(outside&&(kOut<1||(follow&&ttime-lastLook>1.2))){const wv=kOut<1?1.4:drv.mode==='drive'?2.2:1.6,dv=Math.atan2(Math.sin(P.face+Math.PI-outYaw),Math.cos(P.face+Math.PI-outYaw));outYawVel+=(wv*wv*dv-2*wv*outYawVel)*dt}else outYawVel*=1-Math.min(1,dt*6);
  outYaw+=outYawVel*dt;
- cutAmt.value=Math.min(cutAmt.value+((inside?1:0)-cutAmt.value)*Math.min(1,dt*(inside?3.6:2.2)),doorSafeAmt());
+ cutAmt.value=0;  /* sem corte da parede */
  extS+=(sm(RW-.4,RW+3,rr)-extS)*Math.min(1,dt*(exitT<3.2?.9:2));
  doorVel+=((doorOpen?OPEN:0)-doorAng)*60*dt-doorVel*9*dt;doorAng+=doorVel*dt;doorG.rotation.y=doorBase+doorAng;
  windU.value+=dt;
  const near=nearDoor(),msg=near?(doorOpen?'E: fechar a porta':'E: abrir a porta'):drv.mode==='drive'?(Math.abs(CAR.S.speed)<4?'E: sair do carro':''):drv.mode==='walk'&&nearCar()?'E: entrar no carro':'';if(st.textContent!==msg)st.textContent=msg;
  fades(dt);
 }
-function camHit(t,dir,maxD){for(let d=.35;d<maxD;d+=.1){const x=t.x+dir.x*d,y=t.y+dir.y*d,z=t.z+dir.z*d,r=Math.hypot(x,z);
-  if(y<HW+1&&r<Rout((Math.atan2(x,z)/D+360)%360)+.35)return d;
+function camHit(t,dir,maxD){const tIn=Math.hypot(t.x,t.z)<RW-.2;for(let d=.35;d<maxD;d+=.1){const x=t.x+dir.x*d,y=t.y+dir.y*d,z=t.z+dir.z*d,r=Math.hypot(x,z);
+  if(tIn){if(r>RW-.3&&y<HW+.3)return d;if(r<RW&&t.y<LV-.2&&y>LV-.45)return d;if(r<RW&&t.y>=LV-.2&&y<LV+.25)return d}
+  else if(y<HW+1&&r<Rout((Math.atan2(x,z)/D+360)%360)+.35)return d;
   const gx=Math.floor(x/TG),gz=Math.floor(z/TG);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const c of treeGrid.get((gx+i)+','+(gz+j))||[])if(y<c.top&&Math.hypot(x-c.x,z-c.z)<c.r-RAD+.3)return d}
  return maxD}
 function view(){
  const w=innerWidth,h=innerHeight;R.setSize(w,h);const span=Math.max(14.5,18.5*h/w)/zoom/2;
  const e=kOut*kOut*(3-2*kOut),kk=.4+.6*extS;
  /* lá fora o alvo não entra no batente: perto da porta ele fica no lado de fora até a transição começar */
- const hr=Math.hypot(hero.position.x,hero.position.z),ha=(Math.atan2(hero.position.x,hero.position.z)/D+360)%360,wd=sm(DHALF+10,DHALF,Math.abs(angDiff(ha,DA))),tr=(hr+wd*Math.max(0,Rout(DA)+1.1-hr))/(hr||1);
+ const hr=Math.hypot(hero.position.x,hero.position.z),ha=(Math.atan2(hero.position.x,hero.position.z)/D+360)%360,wd=sm(DHALF+10,DHALF,Math.abs(angDiff(ha,DA))),tr=1;
  const t=new V3(hero.position.x*kk,camY+2,hero.position.z*kk).lerp(new V3(hero.position.x*tr,shown+1.25+drv.zoom*.15,hero.position.z*tr),e);
  let bd=Math.atan2(Math.sin(outYaw-camYaw),Math.cos(outYaw-camYaw));
  if(e>0&&e<1&&blendD!==null){while(bd-blendD>Math.PI)bd-=2*Math.PI;while(bd-blendD<-Math.PI)bd+=2*Math.PI}
