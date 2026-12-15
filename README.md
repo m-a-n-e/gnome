@@ -3,7 +3,9 @@
 Jogo 3D de aventura no navegador: um gnomo que mora dentro do tronco de uma árvore gigante.
 Feito com [Three.js](https://threejs.org/) em um único arquivo `index.html`.
 
-**Jogar:** abra a página do GitHub Pages deste repositório.
+**Jogar no navegador:** abra a página do GitHub Pages deste repositório (protótipo em Three.js).
+
+**Versão Godot 4:** a pasta [`godot/`](godot/) tem o projeto completo para o Godot 4.8, com tudo do protótipo. Veja o [README de lá](godot/README.md).
 
 ## Controles
 
