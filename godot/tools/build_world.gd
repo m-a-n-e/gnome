@@ -9,6 +9,8 @@ var mats := {}
 
 func _init() -> void:
 	meta = JSON.parse_string(FileAccess.get_file_as_string("res://tools/data/world.json"))
+	perfil = JSON.parse_string(FileAccess.get_file_as_string("res://world/casca_perfil.json"))
+	raizes = (JSON.parse_string(FileAccess.get_file_as_string("res://tools/data/casca_info.json")) as Dictionary).colliders
 	bin = FileAccess.open("res://tools/data/world.bin", FileAccess.READ)
 	build_world()
 	build_grass()
@@ -162,6 +164,83 @@ const GROUPS := {"Chao": "Terreno", "Pedrinhas": "Terreno", "Flores": "Terreno",
 	"PostesDo": "Caminho", "Arvore": "Arvores", "Carvalho": "Arvores", "Betula": "Arvores", "Choupo": "Arvores", "Cerejeira": "Arvores", "Bordo": "Arvores",
 	"Piso": "Casa/Interior", "PosteCentral": "Casa/Interior", "LanternasInternas": "Casa/Interior"}
 
+# ---------- casca do Tripo ----------
+const CASCA_ANTIGA := ["TroncoCasca", "TroncoTopo", "MusgoDoTopo", "GalhosECipos", "Folhinhas", "MusgoDaCasca", "Raizes", "MusgoDasRaizes", "PedraChave"]
+var perfil: Dictionary
+var raizes: Array
+
+func casca_tripo() -> MeshInstance3D:
+	var sc: Node = (load("res://assets/tronco/casca.glb") as PackedScene).instantiate()
+	var src: MeshInstance3D = sc.find_children("*", "MeshInstance3D", true, false)[0]
+	var mesh: ArrayMesh = src.mesh
+	var mi := MeshInstance3D.new()
+	mi.name = "CascaTripo"
+	mi.mesh = mesh
+	mi.transform = src.global_transform if src.is_inside_tree() else _xf_chain(src)
+	for s in mesh.get_surface_count():
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/trunk_tex.gdshader")
+		var sm := mesh.surface_get_material(s)
+		if sm is BaseMaterial3D and (sm as BaseMaterial3D).albedo_texture != null:
+			var b := sm as BaseMaterial3D
+			m.set_shader_parameter("albedo_tex", b.albedo_texture)
+			m.set_shader_parameter("normal_tex", b.normal_texture)
+			m.set_shader_parameter("rm_tex", b.roughness_texture)
+			m.set_shader_parameter("use_tex", true)
+		else:
+			m.set_shader_parameter("use_tex", false)
+		mi.set_surface_override_material(s, m)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	sc.free()
+	return mi
+
+func _xf_chain(n: Node) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while n != null:
+		if n is Node3D: t = (n as Node3D).transform * t
+		n = n.get_parent()
+	return t
+
+func rim_mat() -> ShaderMaterial:
+	if mats.has("rim"): return mats.rim
+	var img := Image.create(360, 1, false, Image.FORMAT_RF)
+	for k in 360: img.set_pixel(k, 0, Color(float(perfil.rim[k]), 0, 0))
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/trunk.gdshader")
+	m.set_shader_parameter("use_rim", true)
+	m.set_shader_parameter("rim_tex", ImageTexture.create_from_image(img))
+	mats.rim = m
+	return m
+
+func dentro_da_casca(x: float, z: float, folga := 0.15) -> bool:
+	var pa := Rules.polar(x, z)
+	if pa.x < Rules.rout(pa.y) + folga: return true
+	for t in raizes:
+		if Vector2(x - t[0], z - t[1]).length() < float(t[2]) + folga: return true
+	return false
+
+# cogumelos que ficariam dentro do tronco/raízes novos (ou boiando onde eram as raízes antigas) saem
+func fora_da_casca(gi: GeometryInstance3D) -> GeometryInstance3D:
+	if not gi is MultiMeshInstance3D: return gi
+	var mm := (gi as MultiMeshInstance3D).multimesh
+	var keep := []
+	for i in mm.instance_count:
+		var t := mm.get_instance_transform(i)
+		var o := t.origin
+		if dentro_da_casca(o.x, o.z, 0.25): continue
+		if Vector2(o.x, o.z).length() < 16.0 and o.y > Rules.ground_y(o.x, o.z) + 0.12:
+			t.origin.y = Rules.ground_y(o.x, o.z) - 0.02
+		keep.append([t, mm.get_instance_color(i) if mm.use_colors else Color.WHITE])
+	if keep.size() == mm.instance_count: return gi
+	var n := MultiMesh.new()
+	n.transform_format = MultiMesh.TRANSFORM_3D; n.use_colors = mm.use_colors; n.mesh = mm.mesh
+	n.instance_count = keep.size()
+	for i in keep.size():
+		n.set_instance_transform(i, keep[i][0])
+		if n.use_colors: n.set_instance_color(i, keep[i][1])
+	(gi as MultiMeshInstance3D).multimesh = n
+	return gi
+
 func build_world() -> void:
 	wroot = Node3D.new()
 	wroot.name = "World"
@@ -198,15 +277,24 @@ func build_world() -> void:
 		var name: String = o.name
 		if name == "":
 			name = UNNAMED[unnamed_i]; unnamed_i += 1
+		if name in CASCA_ANTIGA:
+			continue
+		if name.begins_with("Cogumelos"):
+			put(nodes[GROUPS["Cogumelos"]], fora_da_casca(node(o, name)))
+			continue
 		var parent: Node = g_house
 		for k in GROUPS:
 			if name.begins_with(k): parent = nodes[GROUPS[k]]
-		put(parent, node(o, name))
+		var nd := node(o, name)
+		if name == "TroncoInterior" or name == "ArcoDaPorta":
+			nd.material_override = rim_mat()
+		put(parent, nd)
+	put(g_house, casca_tripo())
 	assert(unnamed_i == UNNAMED.size(), "objetos sem nome: %d (esperado %d)" % [unnamed_i, UNNAMED.size()])
 	# porta: dobradiça + folha
 	var D: Dictionary = meta.door
 	var door := Node3D.new(); door.name = "Porta"
-	door.position = Vector3(D.hingeL[0], D.hingeL[1], D.hingeL[2])
+	door.position = Vector3(D.hingeL[0], D.hingeL[1], D.hingeL[2]) + Rules.at(Rules.DA, float(perfil.door_shift), 0.0)
 	door.rotation.y = float(D.doorBase)
 	door.set_meta("doorW", D.doorW); door.set_meta("doorBase", D.doorBase); door.set_meta("OPEN", D.OPEN)
 	for o in objs:
@@ -274,11 +362,15 @@ func build_grass() -> void:
 	var mat := shader_mat("res://shaders/grass.gdshader")
 	for ch in G.chunks:
 		var M := floats(int(ch.m)); var K := floats(int(ch.k)); var n: int = int(ch.n)
-		var trs := []
+		var trs := []; var cols := []
 		for i in n:
 			var a := []
 			for k in 16: a.append(M[i * 16 + k])
-			trs.append(xf(a))
+			var t := xf(a)
+			if dentro_da_casca(t.origin.x, t.origin.z, 0.1): continue
+			trs.append(t); cols.append(Color(K[i * 3], K[i * 3 + 1], K[i * 3 + 2]))
+		n = trs.size()
+		if n == 0: continue
 		for lod in ["P", "L"]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
@@ -286,7 +378,7 @@ func build_grass() -> void:
 			mm.instance_count = n
 			for i in n:
 				mm.set_instance_transform(i, trs[i])
-				mm.set_instance_color(i, Color(K[i * 3], K[i * 3 + 1], K[i * 3 + 2]))
+				mm.set_instance_color(i, cols[i])
 			var mi := MultiMeshInstance3D.new()
 			mi.name = "%s_%s" % [str(ch.key).replace(",", "_").replace("-", "m"), lod]
 			mi.multimesh = mm; mi.material_override = mat

@@ -86,7 +86,7 @@ func run() -> void:
 		main.out_yaw = atan2(main.SUN_DIR.x, main.SUN_DIR.z) + PI; main.out_pitch = 0.05; main.last_look = main.ttime; sim(1.0); await shot("raios")
 	elif sc == "tree":
 		main.hour = 11.0
-		var views := [[350.0, 26.0, 350.0, 0.16, 11.0], [334.0, 11.0, 334.0, 0.25, 9.0], [150.0, 26.0, 150.0, 0.2, 11.0], [60.0, 11.0, 60.0, 0.45, 9.0]]
+		var views := [[334.0, 9.2, 334.0, 0.12, 5.0], [334.0, 11.0, 334.0, 0.25, 9.0], [150.0, 26.0, 150.0, 0.2, 11.0], [20.0, 10.0, 20.0, 0.2, 7.0]]
 		var k := 0
 		for v in views:
 			place(v[0], v[1]); sim(1.5)

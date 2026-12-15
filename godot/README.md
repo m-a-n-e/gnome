@@ -64,3 +64,10 @@ O mundo foi gerado pelo protótipo e convertido para cenas do Godot:
 - Gnomo adaptado de ["Christmas Gnome Ornament"](https://sketchfab.com/3d-models/christmas-gnome-ornament-3d-printable-568f20b0e55a46fb89fa2b1bdb7c5909) por Stlify AI,
   licença [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) (uso não comercial, com atribuição). Rigado e animado para o jogo.
 - Fonte [Fredoka](https://github.com/hafontia/Fredoka-One), licença SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+
+## Casca do tronco (Tripo)
+A casca externa da árvore-casa foi gerada no Tripo Studio (Smart Mesh, game-ready) a partir da imagem de referência e
+ajustada no Blender por `tools/tripo/ajustar_casca.py` (centraliza o oco, gira a porta para o ângulo DA, escala,
+apaga a parede interna do Tripo e abre o vão da porta com um túnel). O script grava `tools/data/casca_info.json`;
+`python3 tools/apply_tripo.py` gera `world/casca_perfil.json` (raio externo e altura da borda por ângulo) e os
+colisores das raízes. O interior continua o mesmo; a parede interna termina na borda da casca (`trunk.gdshader`, use_rim).
