@@ -151,7 +151,7 @@ func _own(n: Node) -> void:
 		_own(c)
 
 # objetos sem nome, na ordem em que o gerador cria (os novos da casca já vêm com nome)
-const UNNAMED := ["Chao", "ChaoDistante", "TroncoInterior", "ArcoDaPorta", "PostePortaLuz", "PostePorta", "PedrasDaEntrada",
+const UNNAMED := ["Chao", "ChaoDistante", "Tronco", "MusgoDoTopo", "ArcoDaPorta", "PlacasDeCasca", "PostePortaLuz", "RaizesEPostePorta", "PedrasDaEntrada",
 	"Cogumelos0", "Cogumelos1", "Cogumelos2", "Cogumelos3", "Cogumelos4", "Cogumelos5", "Cogumelos6", "Cogumelos7", "Cogumelos8", "Cogumelos9", "Cogumelos10", "Cogumelos11", "Cogumelos12",
 	"PedrasDoCaminho0", "PedrasDoCaminho1", "PedrasDoCaminho2", "PedrasDoCaminho3", "PedrasDoCaminho4", "PedrasDoCaminho5", "PedrasDoCaminho6", "PedrasDoCaminho7",
 	"Pedrinhas", "FloresHastes", "FloresPetalas",

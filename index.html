@@ -265,36 +265,11 @@ const notch=a=>[[140,1.6],[300,1.1],[30,.7]].reduce((s,[c,h])=>{const d=((a-c+54
 const topH=i=>{const k=ci(i);return HW+.3*Math.sin(colA(k)*D*14.6)+.28*hash(k+9)+.15*hash((k>>1)+3)-notch(colA(k))};
 const iL=Math.round((DA-DHALF)/360*N),iR=Math.round((DA+DHALF)/360*N),JT=9,yRow=(c,k)=>-.3+(topH(c)+.3)*k/L;
 const knots=[[60,2.6],[190,6.4],[255,1.8],[320,9.2],[120,5.2]];
-/* ---------- casca externa nova (como na referência): placas grandes com rachaduras, topo dentado, raízes-contraforte ----------
-   usa um sorteio próprio (rnd2) para não mudar a posição de nada que já existia no mundo */
+/* manchas de musgo no estilo novo (tufos fofos), sobre a casca antiga; sorteio próprio para não mudar o resto do mundo */
 let seed2=77;const rnd2=(a=0,b=1)=>a+(b-a)*((seed2=(seed2*48271)%2147483647)/2147483647);
-const colLerp0=(f,a,y)=>{const x=a/360*N,i0=Math.floor(x),t=x-i0;return f(i0,y)*(1-t)+f(i0+1,y)*t};
-const topHa=a=>colLerp0(i=>topH(i),a,0);
-const PG=[];{let a=0;while(a<360-1e-6){let w=Math.min(360-a,8+rnd2()*8);if(360-a-w<6)w=360-a;
- const g={a0:a,a1:a+w,w,sl:rnd2(-.3,.3),sl2:rnd2(-1.3,1.3),tilt:rnd2(-1,1),seed:rnd2(0,9),ext:rnd2()<.3?rnd2(.5,1.1):rnd2(.08,.45),breaks:[]};
- let y=-.3-rnd2(0,4);while(y<HW+3){g.breaks.push(y);y+=rnd2(3.6,7.5)}g.breaks.push(y);g.fib=rnd2(.3,.7);g.fibL=rnd2(0,1)<.6;
- let mx=0;for(let k=0;k<=8;k++)mx=Math.max(mx,topH(Math.floor((a+w*k/8)/360*N)%N));g.tE=mx+g.ext;PG.push(g);a+=w}}
-const waveA=(a,y)=>1.7*Math.sin(y*.42+a*.07)+.7*Math.sin(y*1.25+a*.21+2);
-const pgAt=(a,y=0)=>{a=((a+waveA(a,y))%360+360)%360;for(let i=0;i<PG.length;i++){const g=PG[i];if(a<g.a1||i===PG.length-1)return [g,i,Math.min(1,Math.max(0,(a-g.a0)/g.w))]}};
-const plateAt=(g,y,u=.5)=>{y=y+(u-.5)*g.sl2;const b=g.breaks;let k=0;while(k<b.length-2&&b[k+1]<=y)k++;return [k,Math.min(1,Math.max(0,(y-b[k])/(b[k+1]-b[k]))),Math.min(y-b[k],b[k+1]-y)]};
-const topE=a=>{const [g,,u]=pgAt(a,HW);return Math.max(topHa(a)+.04,g.tE+(u-.5)*g.sl)};
-/* deslocamento da placa: abaulada no meio, sulco fundo entre placas, rachadura fina entre fileiras */
-const DOOR_R=RW+1.12,doorMask=(a,y)=>sm(DHALF+10,DHALF+2.5,Math.abs(angDiff(a,DA)))*sm(4.4,3.3,y);
-function barkD(a,y){const [g,,u]=pgAt(a,y),[k,v,ev]=plateAt(g,y,u),rr=RW+1,eu=Math.min(u,1-u)*g.w*D*rr;
- const fu=Math.abs(u-g.fib)*g.w*D*rr,fib=g.fibL?sm(.07,0,fu)*sm(.15,.5,v)*sm(.95,.6,v)*.55:0;
- const gv=Math.max(sm(.16,0,eu),fib),gh=sm(.1,0,ev)*.8,e=Math.min(eu,ev*1.3);
- /* placa entalhada: face quase plana, borda chanfrada, sulco fundo entre placas */
- const bul=.15*sm(0,.4,e)+.03*sm(.4,1.2,e)+g.tilt*(u-.5)*.07+.016*Math.sin(u*Math.PI*4+g.seed+k)+.012*Math.sin(y*3.1+u*9);
- const dm=doorMask(a,y),dt=sm(DHALF+3.2,DHALF+.9,Math.abs(angDiff(a,DA)))*sm(3.2,2.85,y);
- return {d:(bul-.16*gv-.08*gh)*(1-dt)-.03*dm,g,u,k,v,gv:Math.max(gv,gh)*(1-dt),e,dm}}
-const roBase=(a,y)=>{const m=doorMask(a,y),n=RW+.67+(.7+.95*lobe(a))*Math.exp(-1.15*Math.max(y,0));return n+(DOOR_R+.08*Math.exp(-2*Math.max(y,0))-n)*m};
-const roN=(a,y)=>roBase(a,y)+barkD(a,y).d;
-/* raízes-contraforte nas direções dos lóbulos do tronco; as que ficam ao lado da porta se curvam para longe dela */
-const ROOTS=[];for(let k=0;k<7;k++){const ph=k*360/7,dd=angDiff(ph,DA),tw=Math.abs(dd)<40?Math.sign(dd)*12:rnd2(-7,7);
- ROOTS.push({ph,tw,L:4.5+rnd2(0,1)-(Math.abs(dd)<40?.6:0),W0:1.35+rnd2(0,.35)-(Math.abs(dd)<40?.2:0),y0:2.0+rnd2(0,.5)-(Math.abs(dd)<40?.3:0),seed:rnd2(0,9)})}
-const rootPath=(R,t)=>{const a=R.ph+R.tw*t,r=RW+.45+R.L*t;return {a,r,p:at(a,r,0),yc:R.y0*Math.pow(1-t,1.7)-.25*t,W:(R.W0*(1-.6*t)+.12)*(1.15+.45*Math.pow(1-t,3))}};
-const inRoot=(x,z)=>{for(const R of ROOTS)for(let t=.08;t<=1;t+=.04){const q=rootPath(R,t);if(Math.hypot(x-q.p.x,z-q.p.z)<q.W*.92)return true}return false};
-
+const PATCHES=[];for(let k=0;k<78;k++){let a=rnd2(0,360);if(Math.abs(angDiff(a,DA))<DHALF+4)a+=34;const hi=k>=64,y=hi?rnd2(2.5,7.5):Math.pow(rnd2(),1.8)*3.6-.1;
+ PATCHES.push({a,y,R:(hi?rnd2(.35,.7):rnd2(.55,1.15)*(1.1-y*.08))})}
+const mossNear=(a,y)=>{let m=0;for(const p of PATCHES){const dy=(y-p.y)/p.R;if(dy>1.6||dy<-1.6)continue;const dx=angDiff(a,p.a)*D*(RW+1)/p.R;if(dx>1.8||dx<-1.8)continue;m=Math.max(m,sm(1.6,.55,Math.hypot(dx,dy*1.1)))}return m};
 {const q=[];
  for(let i=0;i<N;i++){const j1=i+1,a0=colA(i),a1=colA(j1),stripe=.86+.24*hash(i+3);
   for(let j=0;j<L;j++){if(i>=iL&&i<iR&&j<JT)continue;const y=(c,k)=>-.3+(topH(c)+.3)*k/L,yA=y(i,j),yB=y(i,j+1),yC=y(j1,j+1),yD=y(j1,j),ym=(yA+yB)/2;
@@ -309,15 +284,15 @@ const inRoot=(x,z)=>{for(const R of ROOTS)for(let t=.08;t<=1;t+=.04){const q=roo
    // casca: placas com sulcos e musgo perto do chão
    const groove=ci(i)%4===0,mn=.5+.5*Math.sin(a0*D*5+1)*Math.cos(a0*D*3+.5),mossy=yB<=.7&&ym<.15+1.5*mn*mn+.25*Math.sin(a0*D*13);
    const bark=(()=>{const pk=(ym+hash((ci(i)>>1)+7)*1.6)/1.05,crack=pk-Math.floor(pk)<.1,pt=hash((ci(i)>>1)*31+Math.floor(pk)*7);return tone(groove?'#3b2719':crack?'#402c1c':pt>.66?'#6a4a33':pt>.33?'#5e412b':'#553a26',.04)})();
-   const lim=.35+1.3*mn*mn+.2*Math.sin(a0*D*13),mf=yB<=.75?sm(0,1,1-Math.max(0,ym)/lim)*(ym<.05?1:.92):0;
+   const lim=.35+1.3*mn*mn+.2*Math.sin(a0*D*13),mf=Math.max(yB<=.75&&ym<.25?sm(0,1,1-Math.max(0,ym)/(lim*.35))*.85:0,mossNear(a0,ym)*.9);
    const b=bark.lerp(new THREE.Color('#5a7230').lerp(new THREE.Color('#6a8038'),mn).multiplyScalar(1+rnd(-.04,.04)),mf);
-   const bw=b.clone();b.lerp(mossC,sm(tp-dOut,tp-dOut+Math.min(.9,dOut*.4),ym));void bw}
+   const bw=b.clone();b.lerp(mossC,sm(tp-dOut,tp-dOut+Math.min(.9,dOut*.4),ym));q.push({v:[at(a0,ro(i,yA),yA),at(a0,ro(i,yB),yB),at(a1,ro(j1,yC),yC),at(a1,ro(j1,yD),yD)],c:b,w:bw})}
   // topo cortado: anéis de crescimento
   const bands=[[0,.3,'#d8ab78'],[.3,.38,'#ae7d50'],[.38,.72,'#cfa06d'],[.72,.86,'#a8764b'],[.86,1,'#4e3421']],t0=topH(i),t1=topH(j1);
   const rimMoss=hash((i>>2)*13+5)>.28;for(const [f0,f1,hex] of bands){const r=(c,f)=>ri(c)+(ro(c,topH(c))-ri(c))*f,c=tone(hex,.04),cw=c.clone();if(rimMoss&&(f0<.25||f0>.6||hash(i*3+f0*10)>.5))c.lerp(new THREE.Color('#5a7230').lerp(new THREE.Color('#6a8038'),hash(i+f0*7)),.9);
-   void cw}}
- for(const c of [iL,iR])for(let j=0;j<JT;j++){const a=colA(c),y0=yRow(c,j),y1=yRow(c,j+1);q.push({v:[at(a,ri(c),y0),at(a,roN(a,y0),y0),at(a,roN(a,y1),y1),at(a,ri(c),y1)],c:tone('#6e4a2c',.05)})}
- for(let c=iL;c<iR;c++){const y0=yRow(c,JT),y1=yRow(c+1,JT);q.push({v:[at(colA(c),ri(c),y0),at(colA(c),roN(colA(c),y0),y0),at(colA(c+1),roN(colA(c+1),y1),y1),at(colA(c+1),ri(c+1),y1)],c:tone('#6e4a2c',.05)})}
+   q.push({v:[at(a0,r(i,f0),t0),at(a0,r(i,f1),t0),at(a1,r(j1,f1),t1),at(a1,r(j1,f0),t1)],c,w:cw})}}
+ for(const c of [iL,iR])for(let j=0;j<JT;j++){const a=colA(c),y0=yRow(c,j),y1=yRow(c,j+1);q.push({v:[at(a,ri(c),y0),at(a,ro(c,y0),y0),at(a,ro(c,y1),y1),at(a,ri(c),y1)],c:tone('#6e4a2c',.05)})}
+ for(let c=iL;c<iR;c++){const y0=yRow(c,JT),y1=yRow(c+1,JT);q.push({v:[at(colA(c),ri(c),y0),at(colA(c),ro(c,y0),y0),at(colA(c+1),ro(c+1,y1),y1),at(colA(c+1),ri(c+1),y1)],c:tone('#6e4a2c',.05)})}
  const g=quadGeo(q);{const cc=[];for(const x of q){const w=x.w||x.c;for(let k=0;k<6;k++)cc.push(w.r,w.g,w.b)}g.setAttribute('cutColor',new THREE.Float32BufferAttribute(cc,3))}g.computeVertexNormals();
  var trunkMat=vmat();
  var trunk=new THREE.Mesh(g,trunkMat);trunk.receiveShadow=true;scene.add(trunk)}
@@ -331,7 +306,7 @@ const inRoot=(x,z)=>{for(const R of ROOTS)for(let t=.08;t<=1;t+=.04){const q=roo
 const cutAmt={value:1},cutYaw={value:0},CUT_LOW=.75,CUT_A=.8,CUT_B=1.85,CUT_HIGH=HW+2;
 const cutHeight=a=>CUT_LOW+(CUT_HIGH-CUT_LOW)*sm(CUT_A,CUT_B,Math.abs(Math.atan2(Math.sin(a-cutYaw.value),Math.cos(a-cutYaw.value))));
 const withCut=(g,hide)=>{const n=g.attributes.position.count,a=new Float32Array(n*3);if(hide)a.fill(-1);else a.set(g.attributes.color.array);g.setAttribute('cutColor',new THREE.BufferAttribute(a,3));return g};
-void mossTop;
+{const m=new THREE.Mesh(withCut(mossTop.geo(),true),trunkMat);m.receiveShadow=true;scene.add(m)}
 trunkMat.onBeforeCompile=s=>{s.uniforms.cutYaw=cutYaw;s.uniforms.cutAmt=cutAmt;
  s.vertexShader='uniform float cutYaw,cutAmt;attribute vec3 cutColor;varying vec3 vCC;varying float vLow;\n'+s.vertexShader.replace('#include <project_vertex>',`
   vec4 wp=modelMatrix*vec4(transformed,1.);
@@ -348,104 +323,18 @@ const colLerp=(f,a,y)=>{const x=a/360*N,i0=Math.floor(x),t=x-i0;return f(i0,y)*(
 const roA=(a,y)=>colLerp(ro,a,y),riA=(a)=>colLerp((i)=>ri(i),a,0);
 {const qs=[],n=28,top=2.66,a0=DA-DHALF,a1=DA+DHALF;
  for(let k=0;k<n;k++){const u0=-1+2*k/n,u1=-1+2*(k+1)/n,A0=DA+u0*DHALF,A1=DA+u1*DHALF,h0=archH(u0),h1=archH(u1);
-  tone('#593c27',.05);
+  qs.push({v:[at(A0,roA(A0,h0),h0),at(A1,roA(A1,h1),h1),at(A1,roA(A1,top),top),at(A0,roA(A0,top),top)],c:tone('#593c27',.05)});
   qs.push({v:[at(A0,riA(A0),h0),at(A0,riA(A0),top),at(A1,riA(A1),top),at(A1,riA(A1),h1)],c:tone('#8a6040',.04)});
-  qs.push({v:[at(A0,riA(A0),h0),at(A1,riA(A1),h1),at(A1,roN(A1,h1),h1),at(A0,roN(A0,h0),h0)],c:tone('#6e4a2c',.05)})}
+  qs.push({v:[at(A0,riA(A0),h0),at(A1,riA(A1),h1),at(A1,roA(A1,h1),h1),at(A0,roA(A0,h0),h0)],c:tone('#6e4a2c',.05)})}
  const b=new Bld();b.list.push(quadGeo(qs));
- const lip=[],rad=[];const push=(a,y,r)=>{lip.push(at(a,roN(a,Math.max(y,0))+.08,y));rad.push(r)};
+ const lip=[],rad=[];const push=(a,y,r)=>{lip.push(at(a,roA(a,Math.max(y,0))+.1,y));rad.push(r)};
  for(let y=-.25;y<1.72;y+=.3)push(a0-1.3,y,.3-.06*y);
  for(let k=0;k<=20;k++){const u=-1+2*k/20,a=DA+u*(DHALF+1.3);push(a,archH(u)+.12,.17+.03*Math.cos(u*9))}
  for(let y=1.72;y>=-.25;y-=.3)push(a1+1.3,y,.3-.06*y);
- new Bld().tube(lip,rad,'#5a3d28',7,true);
+ b.tube(lip,rad,'#5a3d28',7,true);
  const fr=[],fr2=[];for(let k=0;k<=20;k++){const u=-1+2*k/20,a=DA+u*(DHALF-.6);fr.push(at(a,RW-.07,archH(u)-.02));fr2.push(.09)}
- fr.unshift(at(DA-DHALF+.6,RW-.07,0));fr2.unshift(.09);fr.push(at(DA+DHALF-.6,RW-.07,0));fr2.push(.09);b.tube(fr,fr2,'#5a3b23',6);
- const m=new THREE.Mesh(withCut(b.geo()),trunkMat);m.receiveShadow=true;scene.add(m)}
-/* ---------- casca externa nova: malha densa com normais suaves ---------- */
-const __seed=seed; /* o que vem a seguir não pode mudar o sorteio do resto do mundo */
+const C_=h=>new THREE.Color(h);const MOSS1=C_('#5a7230'),MOSS3=C_('#86a043');
 const trunkMatS=vmat({flatShading:false});trunkMatS.onBeforeCompile=trunkMat.onBeforeCompile;
-const rootMat=vmat({flatShading:false});
-const C_=h=>new THREE.Color(h);
-const BARK=['#8c5a33','#7e5030','#96633a','#74492b','#87582f'].map(C_),GROOVE=C_('#3a2416'),MOSS1=C_('#5a7230'),MOSS2=C_('#6a8038'),MOSS3=C_('#86a043');
-function idxGeo(P,Cc,W,I){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3));
- if(W)g.setAttribute('cutColor',new THREE.Float32BufferAttribute(W,3));g.setIndex(I);g.computeVertexNormals();return g}
-function addMesh(g,m,name,shadow=true){const o=new THREE.Mesh(g,m);o.name=name;o.castShadow=shadow;o.receiveShadow=true;scene.add(o);return o}
-/* manchas de musgo (sorteadas antes, para a casca já ficar esverdeada por baixo delas) */
-const PATCHES=[];for(let k=0;k<78;k++){let a=rnd2(0,360);if(Math.abs(angDiff(a,DA))<DHALF+4)a+=34;const hi=k>=64,y=hi?rnd2(2.5,7.5):Math.pow(rnd2(),1.8)*3.6-.1;
- PATCHES.push({a,y,R:(hi?rnd2(.35,.7):rnd2(.55,1.15)*(1.1-y*.08))})}
-const mossNear=(a,y)=>{let m=0;for(const p of PATCHES){const dy=(y-p.y)/p.R;if(dy>1.6||dy<-1.6)continue;const dx=angDiff(a,p.a)*D*(RW+1)/p.R;if(dx>1.8||dx<-1.8)continue;m=Math.max(m,sm(1.6,.55,Math.hypot(dx,dy*1.1)))}return m};
-/* cor da casca: placa com degradê (escura nas bordas e embaixo, clara no meio e em cima), sulco escuro, musgo perto do chão e escorrendo do topo */
-function barkColor(a,y,B){const pi=Math.floor(((a%360)+360)%360/360*N)%N;
- const base=BARK[(hash(PG.indexOf(B.g)*7+B.k*13)*BARK.length)|0].clone();
- base.multiplyScalar((.72+.34*Math.pow(B.v,.6)*(.6+.4*Math.sin(Math.PI*B.u))+.12*sm(.05,.35,B.e)*sm(.6,.2,B.e))*(.8+.2*sm(-.3,1.6,y))*(1+.05*Math.sin(y*7+a*.9)));
- base.multiplyScalar(1+.05*Math.sin(B.u*Math.PI*7+B.g.seed)+.03*Math.sin(B.u*Math.PI*19+y*.7));
- const c=base.lerp(GROOVE,B.gv*.85),w=c.clone();
- const mn=.5+.5*Math.sin(a*D*5+1)*Math.cos(a*D*3+.5),lim=.35+1.35*mn*mn+.2*Math.sin(a*D*13);
- let mf=y<lim?sm(0,1,1-Math.max(0,y)/lim)*.95:0;mf=Math.max(mf,B.gv*sm(1.6,.2,y)*.7);
- const tp=topE(a),patch=hash((pi>>2)*13+5)>.28,longOut=hash((pi>>1)*23+9)>.84,dOut=(patch?.3+1.5*Math.pow(hash(pi*5+3),2)+.3*Math.sin(pi*.29+1):.12)+(longOut?2.5+4.5*hash((pi>>1)*7+2)*(.75+.25*hash(pi+4)):0);
- mf=Math.max(mf,sm(tp-dOut,tp-dOut+Math.min(.9,dOut*.4),y)*(1-B.gv*.3),mossNear(a,y)*.92);
- if(mf>0)c.lerp(MOSS1.clone().lerp(MOSS2,.5+.5*Math.sin(a*1.7+y*2.3)).lerp(MOSS3,sm(.3,1,B.v)*.4),mf);
- return [c,w]}
-{const Cn=560,Rr=150,P=[],Cc=[],W=[],I=[],top=[],skip=[];
- for(let i=0;i<Cn;i++){const a=i*360/Cn,tE=topE(a);top.push(tE);
-  for(let j=0;j<=Rr;j++){const y=-.32+(tE+.32)*j/Rr,B=barkD(a,y),r=roBase(a,y)+B.d,p=at(a,r,y),[c,w]=barkColor(a,y,B);
-   P.push(p.x,p.y,p.z);Cc.push(c.r,c.g,c.b);W.push(w.r,w.g,w.b)}}
- for(let i=0;i<Cn;i++){const i1=(i+1)%Cn,am=(i+.5)*360/Cn,dd=angDiff(am,DA);
-  for(let j=0;j<Rr;j++){const yq=-.32+(top[i]+.32)*(j+1)/Rr;
-   if(Math.abs(dd)<DHALF&&yq<archH(dd/DHALF)+.06)continue;
-   const a=i*(Rr+1)+j,b=i1*(Rr+1)+j;I.push(a,a+1,b,a+1,b+1,b)}}
- addMesh(idxGeo(P,Cc,W,I),trunkMatS,'TroncoCasca',false)
- /* topo dentado: tampa com anéis de crescimento (de dentro até fora) e a face de dentro dos dentes acima da parede interna */
- const q=[],bands=[[0,.28,'#d8ab78'],[.28,.36,'#ae7d50'],[.36,.7,'#cfa06d'],[.7,.84,'#a8764b'],[.84,1,'#4e3421']];
- for(let i=0;i<Cn;i++){const i1=(i+1)%Cn,a0=i*360/Cn,a1=(i+1)*360/Cn,t0=top[i],t1=top[i1],pi=Math.floor(a0/360*N);
-  const rimMoss=hash((pi>>2)*13+5)>.28;
-  for(const [f0,f1,hex] of bands){const r=(a,t,f)=>riA(a)+(roN(a,t)-riA(a))*f,c=C_(hex).multiplyScalar(1+.06*Math.sin(a0*3.1+f0*9)),cw=c.clone();
-   if(rimMoss&&(f0<.25||f0>.6||hash(i*3+f0*10)>.5))c.lerp(MOSS1.clone().lerp(MOSS2,hash(i+f0*7)),.85);
-   q.push({v:[at(a0,r(a0,t0,f0),t0),at(a0,r(a0,t0,f1),t0),at(a1,r(a1,t1,f1),t1),at(a1,r(a1,t1,f0),t1)],c,w:cw})}
-  const h0=topHa(a0),h1=topHa(a1),ci=C_('#7a5232').multiplyScalar(.9+.1*Math.sin(i*.7));
-  if(t0>h0+.01||t1>h1+.01)q.push({v:[at(a0,riA(a0),h0),at(a0,riA(a0),t0),at(a1,riA(a1),t1),at(a1,riA(a1),h1)],c:ci,w:ci})}
- const g=quadGeo(q);{const cc=[];for(const x of q)for(let k=0;k<6;k++)cc.push(x.w.r,x.w.g,x.w.b);g.setAttribute('cutColor',new THREE.Float32BufferAttribute(cc,3))}g.computeVertexNormals();
- const m=new THREE.Mesh(g,trunkMat);m.name='TroncoTopo';m.receiveShadow=true;scene.add(m)}
-/* musgo do topo, seguindo os dentes: tufos na borda e fios escorrendo por dentro e por fora */
-{const b=new Bld();
- for(let i=0;i<N;i++){if(hash((i>>2)*13+5)<=.28)continue;const a=colA(i)+1,tp=topE(a);
-  if(i%2===0){const r=riA(a)+(roN(a,tp)-riA(a))*rnd2(.15,.85),p=at(a,r,tp+.02),z=rnd2(.1,.2);b.put(new THREE.IcosahedronGeometry(1,1).scale(z*1.4,z*.55,z*1.2).rotateY(rnd2(0,3)).translate(p.x,p.y,p.z),rnd2()<.5?'#5a7230':'#6a8038',.06)}
-  if(i%3===0){const h=rnd2(.25,.75),p=at(a,riA(a)-.04,tp-h/2+.02);b.put(new THREE.ConeGeometry(rnd2(.04,.07),h,4).rotateX(Math.PI).translate(p.x,p.y,p.z),'#5e7632',.06)}
-  if(i%3===1){const h=rnd2(.2,.6),p=at(a,roN(a,tp)+.04,tp-h/2+.02);b.put(new THREE.ConeGeometry(rnd2(.04,.07),h,4).rotateX(Math.PI).translate(p.x,p.y,p.z),'#5e7632',.06)}}
- const m=new THREE.Mesh(withCut(b.geo(),true),trunkMat);m.name='MusgoDoTopo';m.receiveShadow=true;scene.add(m)}
-/* tubo liso (galhos e cipós) com cor por função */
-function tubeS(pts,rad,colF,sides,P,Cc,W,I,cap){const base=P.length/3,n=pts.length;let prevN=null;
- for(let i=0;i<n;i++){const d=pts[Math.min(i+1,n-1)].clone().sub(pts[Math.max(i-1,0)]).normalize();let nx=prevN?prevN.clone().sub(d.clone().multiplyScalar(prevN.dot(d))).normalize():new V3(0,1,0).cross(d).normalize();if(nx.lengthSq()<.1)nx=new V3(1,0,0).cross(d).normalize();prevN=nx;const ny=d.clone().cross(nx);
-  for(let k=0;k<=sides;k++){const t=k/sides*Math.PI*2,p=pts[i].clone().addScaledVector(nx,Math.cos(t)*rad[i]).addScaledVector(ny,Math.sin(t)*rad[i]),c=colF(i/(n-1),k/sides);P.push(p.x,p.y,p.z);Cc.push(c.r,c.g,c.b);W&&W.push(-1,-1,-1)}}
- for(let i=0;i<n-1;i++)for(let k=0;k<sides;k++){const a=base+i*(sides+1)+k,b=a+sides+1;I.push(a,b,a+1,a+1,b,b+1)}
- if(cap){const d=pts[n-1].clone().sub(pts[n-2]).normalize(),ctr=P.length/3,rings=[[0,'#d8ab78'],[.35,'#b98654'],[.6,'#d0a06a'],[.85,'#6a4428']];
-  const nx=prevN,ny=d.clone().cross(nx),c0=pts[n-1];
-  P.push(c0.x+d.x*.01,c0.y+d.y*.01,c0.z+d.z*.01);const cc=C_('#e0b680');Cc.push(cc.r,cc.g,cc.b);W&&W.push(-1,-1,-1);
-  for(let rI=1;rI<rings.length+1;rI++){const f=rI/rings.length,col=C_(rings[rI-1][1]);for(let k=0;k<=sides;k++){const t=k/sides*Math.PI*2,p=c0.clone().addScaledVector(nx,Math.cos(t)*rad[n-1]*f).addScaledVector(ny,Math.sin(t)*rad[n-1]*f).addScaledVector(d,.01);P.push(p.x,p.y,p.z);Cc.push(col.r,col.g,col.b);W&&W.push(-1,-1,-1)}}
-  for(let k=0;k<sides;k++)I.push(ctr,ctr+1+k,ctr+2+k);
-  for(let rI=1;rI<rings.length;rI++)for(let k=0;k<sides;k++){const a=ctr+1+(rI-1)*(sides+1)+k,b=a+sides+1;I.push(a,b,a+1,a+1,b,b+1)}}}
-/* folhinha: lâmina curvada com nervura escura e degradê do verde escuro (base) ao claro (ponta) */
-function leafQ(q,p,dir,nrm,len,wid){const side=dir.clone().cross(nrm).normalize(),N1=7,M=4,Pt=(u,v)=>{const w=wid*Math.pow(Math.sin(Math.PI*Math.min(.98,u*.9+.06)),.8);return p.clone().addScaledVector(dir,u*len).addScaledVector(side,v*w).addScaledVector(nrm,.25*w*v*v+.12*len*u*u)};
- for(let i=0;i<N1;i++)for(let k=0;k<M;k++){const u0=i/N1,u1=(i+1)/N1,v0=k/M*2-1,v1=(k+1)/M*2-1,vm=Math.abs((v0+v1)/2),c=C_('#2f6a22').lerp(C_('#86c24e'),Math.min(1,.25+.55*u0+.35*vm)).multiplyScalar(vm<.3?.85:1);
-  q.push({v:[Pt(u0,v0),Pt(u1,v0),Pt(u1,v1),Pt(u0,v1)],c,w:{r:-1,g:-1,b:-1}})}}
-/* galhos laterais com folhinhas, cipós subindo pela casca e tufos de musgo */
-{const P=[],Cc=[],W=[],I=[],lq=[];
- const barkF=(t,k)=>BARK[(Math.floor(k*6)%5+5)%5].clone().multiplyScalar(.85+.25*t).lerp(GROOVE,Math.floor(k*12)%2?.35:0);
- for(const [a,y,len,s] of [[DA-86,6.2,2.7,1],[DA+96,5.3,2.4,-1]]){const pts=[],rad=[];
-  for(let k=0;k<=8;k++){const t=k/8,r=RW+.3+len*t,yy=y+1.7*t*t,aa=a+s*4*t;pts.push(at(aa,r,yy));rad.push(.62-.24*t)}
-  tubeS(pts,rad,barkF,12,P,Cc,W,I,true);
-  const tip=pts[8],out=at(a+s*4,1,0).setY(0).normalize();
-  for(const [off,up,ln] of [[-.12,.6,.55],[.1,.45,.45]]){const base=pts[6].clone().add(new V3(0,rad[6]*.8,0)).addScaledVector(out,off),tw=[base,base.clone().add(new V3(out.x*.15,up*.5,out.z*.15)),base.clone().add(new V3(out.x*.3,up,out.z*.3))];
-   tubeS(tw,[.06,.045,.03],()=>C_('#5a3b23'),6,P,Cc,W,I,false);
-   const tp=tw[2];leafQ(lq,tp,new V3(out.x*.6,.8,out.z*.6).normalize(),new V3(-out.z,0,out.x),ln,.17);leafQ(lq,tp,new V3(-out.x*.2+out.z*.7,.55,-out.z*.2-out.x*.7).normalize(),out.clone(),ln*.85,.15)}}
- /* cipós */
- for(const [a0,h,ph] of [[DA-42,5.2,0],[DA+38,4.4,1.7],[DA+150,6.1,3.1],[DA-140,4.8,4.4],[DA+215,3.9,2.2]]){const pts=[],rad=[];
-  for(let y=-.25;y<=h;y+=.12){const a=a0+10*Math.sin(y*.8+ph)+y*2.2;pts.push(at(a,roN(a,y)+.06,y));rad.push(.04)}
-  tubeS(pts,rad,(t)=>C_('#3f6a26').lerp(C_('#5f8a34'),t),5,P,Cc,W,I,false);
-  for(let i=3;i<pts.length;i+=4){const p=pts[i],a=Math.atan2(p.x,p.z)/D,nrm=new V3(p.x,0,p.z).normalize(),sd=(i/4)%2?1:-1,tan=new V3(nrm.z,0,-nrm.x).multiplyScalar(sd);
-   leafQ(lq,p,tan.clone().multiplyScalar(.7).add(new V3(0,.6,0)).normalize(),nrm,.28,.1)}}
- addMesh(idxGeo(P,Cc,W,I),trunkMatS,'GalhosECipos');
- const g=quadGeo(lq);{const cc=[];for(let k=0;k<lq.length*6;k++)cc.push(-1,-1,-1);g.setAttribute('cutColor',new THREE.Float32BufferAttribute(cc,3))}g.computeVertexNormals();
- addMesh(g,trunkMat,'Folhinhas')}
 /* manchas de musgo: grupos de bolinhas fofas, meio enterradas na casca */
 function mossPatch(P,Cc,W,I,p,n,R){const up=Math.abs(n.y)>.9?new V3(1,0,0):new V3(0,1,0),tx=up.clone().cross(n).normalize(),ty=n.clone().cross(tx),k=8+(rnd2()*6|0);
  for(let i=0;i<k;i++){const ang=rnd2(0,6.28),rr=Math.sqrt(rnd2())*R*.8,s=R*rnd2(.3,.52)*(1-.45*rr/R);
@@ -458,38 +347,13 @@ function mossBlob(P,Cc,W,I,p,n,sx,sy,th,sd){const g=mergeVertices(new THREE.Icos
   const zz=Math.max(z,-.35);const pp=p.clone().addScaledVector(tx,x*sx*d).addScaledVector(ty,y*sy*d).addScaledVector(n,(zz+.3)*th*d);P.push(pp.x,pp.y,pp.z);
   const c=MOSS1.clone().lerp(MOSS3,sm(-.6,1,y*.6+z*.5)).lerp(C_('#4a6020'),.25*sm(.2,-1,z));Cc.push(c.r,c.g,c.b);W&&W.push(-1,-1,-1)}
  const ix=g.index.array;for(let k=0;k<ix.length;k++)I.push(base+ix[k])}
-{const P=[],Cc=[],W=[],I=[];
- for(const M of PATCHES){const p=at(M.a,roN(M.a,M.y),M.y),n=at(M.a,1,0).normalize().add(new V3(0,.22,0)).normalize();mossPatch(P,Cc,W,I,p,n,M.R)}
- addMesh(idxGeo(P,Cc,W,I),trunkMatS,'MusgoDaCasca')}
-/* raízes-contraforte: crista arredondada que sai do tronco, afina e afunda no chão; casca em listras e musgo por cima */
-{const P=[],Cc=[],I=[],mP=[],mC=[],mI=[];
- for(const R of ROOTS){const Tn=30,Sn=18,base=P.length/3;
-  for(let i=0;i<=Tn;i++){const t=i/Tn,q=rootPath(R,t),q2=rootPath(R,Math.min(1,t+.01)),tg=q2.p.clone().sub(rootPath(R,Math.max(0,t-.01)).p).setY(0).normalize(),sd=new V3(-tg.z,0,tg.x);
-   for(let k=0;k<=Sn;k++){const s=k/Sn*2-1,x=q.p.clone().addScaledVector(sd,s*q.W),gy=groundY(x.x,x.z),ytop=Math.max(q.yc+.12,gy+.05),ybot=gy-.4,
-     stripe=Math.abs(Math.sin((s*2.2+R.seed)*Math.PI)),grv=sm(.18,0,stripe),y=ybot+(ytop-ybot)*Math.pow(Math.max(0,1-s*s),1.15)-.05*grv*(1-t)+.025*Math.sin(t*20+s*7+R.seed);
-    P.push(x.x,y,x.z);
-    const c=BARK[(hash(Math.floor((s+1)*3.5)+R.seed*7)*BARK.length)|0].clone().multiplyScalar((.78+.3*Math.pow(Math.max(0,1-s*s),.5))*(.85+.15*(1-t))).lerp(GROOVE,grv*.75);
-    const mf=sm(.55,.15,Math.abs(s))*sm(.18,.4,t)*(.55+.45*Math.sin(t*9+R.seed))+sm(.75,1,Math.abs(s))*.6;
-    if(mf>0)c.lerp(MOSS1.clone().lerp(MOSS2,.5+.5*Math.sin(t*13+s*5)),Math.min(.9,mf));
-    Cc.push(c.r,c.g,c.b)}}
-  for(let i=0;i<Tn;i++)for(let k=0;k<Sn;k++){const a=base+i*(Sn+1)+k,b=a+Sn+1;I.push(a,a+1,b,a+1,b+1,b)}
-  for(let k=0;k<4;k++){const t=rnd2(.22,.85),q=rootPath(R,t),s=rnd2(-.35,.35),tg=rootPath(R,t+.01).p.clone().sub(q.p).setY(0).normalize(),sd=new V3(-tg.z,0,tg.x),x=q.p.clone().addScaledVector(sd,s*q.W),gy=groundY(x.x,x.z);
-   x.y=Math.max(q.yc+.12,gy+.05)-.03;mossPatch(mP,mC,null,mI,x,new V3(0,1,0).addScaledVector(sd,s*.6).normalize(),q.W*rnd2(.35,.6))}}
- addMesh(idxGeo(P,Cc,Cc,I),trunkMatS,'Raizes');{const w=mC.map(()=>-1);addMesh(idxGeo(mP,mC,w,mI),trunkMatS,'MusgoDasRaizes')}}
-/* pedra-chave em cima do arco da porta */
-{const b=new Bld(),pts=[],FW=.21,R0=DOOR_R-.06,R1=DOOR_R+.2;
- for(let y=-.06;y<1.72;y+=.3)pts.push([DA-DHALF,y]);for(let k=0;k<=16;k++){const u=-1+2*k/16;pts.push([DA+u*DHALF,archH(u)])}for(let y=1.72;y>-.06;y-=.3)pts.push([DA+DHALF,y]);pts.push([DA+DHALF,-.06]);
- const cols=['#7d5331','#6a4528','#8a5c36','#734b2b'];
- for(let k=0;k<pts.length-1;k++){const [a0,y0]=pts[k],[a1,y1]=pts[k+1];if(Math.hypot((a1-a0)*D*DOOR_R,y1-y0)<.01)continue;
-  const t=new V3((a1-a0)*D*DOOR_R,y1-y0,0).normalize(),nx=-t.y,ny=t.x,ex=v=>v/(D*DOOR_R),gap=.025;
-  const q=[[a0+ex(nx*FW)+ex(t.x*gap),y0+ny*FW+t.y*gap],[a0-ex(nx*FW)+ex(t.x*gap),y0-ny*FW+t.y*gap],[a1-ex(nx*FW)-ex(t.x*gap),y1-ny*FW-t.y*gap],[a1+ex(nx*FW)-ex(t.x*gap),y1+ny*FW-t.y*gap]];
-  const c=new THREE.Color(cols[k%4]),cf=c.clone().multiplyScalar(1.12),cs=c.clone().multiplyScalar(.7),qs=[];
-  const V=(i,r)=>at(q[i][0],r,q[i][1]);
-  qs.push({v:[V(0,R1),V(1,R1),V(2,R1),V(3,R1)],c:cf},{v:[V(1,R0),V(1,R1),V(0,R1),V(0,R0)],c:cs},{v:[V(3,R0),V(3,R1),V(2,R1),V(2,R0)],c:cs},
-   {v:[V(0,R0),V(0,R1),V(3,R1),V(3,R0)],c:cs},{v:[V(2,R0),V(2,R1),V(1,R1),V(1,R0)],c:cs});b.list.push(quadGeo(qs))}
- const a=DA,y=2.66,r=DOOR_R+.14;b.put(new THREE.BoxGeometry(.5,.58,.3,1,1,1).rotateY(a*D).translate(at(a,r,y).x,y,at(a,r,y).z),'#6e4a2c',.03);
- const m=new THREE.Mesh(withCut(b.geo()),trunkMat);m.name='PedraChave';m.castShadow=true;m.receiveShadow=true;scene.add(m)}
-seed=__seed;
+{const __seed=seed,P=[],Cc=[],W=[],I=[];
+ for(const M of PATCHES){const p=at(M.a,roA(M.a,M.y),M.y),n=at(M.a,1,0).normalize().add(new V3(0,.22,0)).normalize();mossPatch(P,Cc,W,I,p,n,M.R)}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('color',new THREE.Float32BufferAttribute(Cc,3));
+ g.setAttribute('cutColor',new THREE.Float32BufferAttribute(W,3));g.setIndex(I);g.computeVertexNormals();
+ const o=new THREE.Mesh(g,trunkMatS);o.name='MusgoDaCasca';o.castShadow=true;o.receiveShadow=true;scene.add(o);seed=__seed}
+ fr.unshift(at(DA-DHALF+.6,RW-.07,0));fr2.unshift(.09);fr.push(at(DA+DHALF-.6,RW-.07,0));fr2.push(.09);b.tube(fr,fr2,'#5a3b23',6);
+ const m=new THREE.Mesh(withCut(b.geo()),trunkMat);m.receiveShadow=true;scene.add(m)}
 /* placas de casca em relevo */
 {const qs=[];
  for(let i=0;i<N;i+=2){if(i>=iL-3&&i<iR+2)continue;let y=rnd(-.1,.5);
@@ -500,12 +364,12 @@ seed=__seed;
      qs.push({v:[at(a0,ro(i,ys[k]),ys[k]),at(a0,rr(i,ys[k]),ys[k]),at(a0,rr(i,ys[k+1]),ys[k+1]),at(a0,ro(i,ys[k+1]),ys[k+1])],c:e},{v:[at(a1,ro(i+2,ys[k]),ys[k]),at(a1,rr(i+2,ys[k]),ys[k]),at(a1,rr(i+2,ys[k+1]),ys[k+1]),at(a1,ro(i+2,ys[k+1]),ys[k+1])],c:e})}
     for(const yy of [y,y1])qs.push({v:[at(a0,ro(i,yy),yy),at(a1,ro(i+2,yy),yy),at(a1,rr(i+2,yy),yy),at(a0,rr(i,yy),yy)],c:e})}
    y=y1+rnd(.04,.16)}}
- void qs}
+ const g=quadGeo(qs);g.computeVertexNormals();const m=new THREE.Mesh(g,vmat());clipByCut(m.material);m.receiveShadow=true;scene.add(m)}
 /* raízes */
-{const b=new Bld(),bOld=new Bld();
+{const b=new Bld();
  for(let k=0;k<7;k++){const a=k*360/7,dd=angDiff(a,DA);let o=rnd(-9,9);if(Math.abs(dd)<40)o=Math.sign(dd)*Math.abs(o);
-  bOld.tube([at(a,RW+.85,.72),at(a+o*.2,RW+1.8,.4),at(a+o*.55,RW+2.9,0),at(a+o,RW+3.9,-.25),at(a+o*1.4,RW+4.8,-.38)],[.62,.5,.36,.2,.03],'#5c3e28',7,true);
-  const a2=a+25.7+rnd(-6,6);if(Math.abs(angDiff(a2,DA))>22)bOld.tube([at(a2,RW+.7,.45),at(a2+3,RW+1.6,.05),at(a2+7,RW+2.5,-.3)],[.3,.18,.03],'#57392a',6,true)}
+  b.tube([at(a,RW+.85,.72),at(a+o*.2,RW+1.8,.4),at(a+o*.55,RW+2.9,0),at(a+o,RW+3.9,-.25),at(a+o*1.4,RW+4.8,-.38)],[.62,.5,.36,.2,.03],'#5c3e28',7,true);
+  const a2=a+25.7+rnd(-6,6);if(Math.abs(angDiff(a2,DA))>22)b.tube([at(a2,RW+.7,.45),at(a2+3,RW+1.6,.05),at(a2+7,RW+2.5,-.3)],[.3,.18,.03],'#57392a',6,true)}
  {const b0=b;(b=>{const p=at(DA-17,RW+2.9,-.3),top=p.clone().setY(3.15),arm=at(DA-10.5,RW+2.9,3.15),ly=2.45;
   b.beam(p,top,.14,.1,'#5a3b23',7).beam(top,arm,.07,.07,'#3a3836',5).beam(arm,arm.clone().setY(ly+.42),.02,.02,'#3a3836',3).beam(p.clone().setY(2.5),at(DA-14,RW+2.9,3.12),.04,.04,'#3a3836',4)
   .put(new THREE.ConeGeometry(.36,.3,6).translate(arm.x,ly+.34,arm.z),'#2f2d2b').put(new THREE.CylinderGeometry(.26,.26,.08,6).translate(arm.x,ly-.3,arm.z),'#2f2d2b');
@@ -535,10 +399,6 @@ function cluster(cx,cz,n,s0,s1,t=pickType()){for(let i=0;i<n;i++){const a=rnd(0,
 for(let k=0;k<8;k++){const a=DA+40+k*36+rnd(-8,8),r=RW+rnd(2.4,3.8),p=at(a,r,0);cluster(p.x,p.z,2+(rnd()*2|0),.55,1.2)}
 for(let k=0;k<300;k++){const a=rnd(0,360),r=Math.sqrt(rnd((RW+5)**2,110**2)),p=at(a,r,0);cluster(p.x,p.z,1+(rnd()*3|0),.4,1.05)}
 for(const [da,dr,s0,t] of [[-15,.5,.5,0],[-17.5,.9,.32,0],[-13,1.1,.28,0],[16,.6,.42,3],[18.5,.4,.3,3],[17,1.1,.25,2]]){const p=at(DA+da,Rout(DA+da)+dr,0);MU.push({x:p.x,z:p.z,y:groundY(p.x,p.z)-.03,s:s0,yaw:rnd(0,6.28),tx:rnd(-.12,.12),tz:rnd(-.12,.12),t})}
-/* cogumelos que caíram em cima de uma raiz nascem na superfície dela */
-const rootTop=(x,z)=>{let best=null;for(const R of ROOTS)for(let t=0;t<=1;t+=.02){const q=rootPath(R,t),d=Math.hypot(x-q.p.x,z-q.p.z)/q.W;if(d<1&&(!best||d<best.d))best={d,q}}
- if(!best)return null;const gy=groundY(x,z),ytop=Math.max(best.q.yc+.12,gy+.05),ybot=gy-.4;return ybot+(ytop-ybot)*Math.pow(Math.max(0,1-best.d*best.d),1.15)};
-for(const u of MU){const y=rootTop(u.x,u.z);if(y!==null&&y-.04>u.y)u.y=y-.04}
 const lathe=pts=>new THREE.LatheGeometry(pts.map(([x,y])=>new THREE.Vector2(x,y)),10);
 const GEO={stem:lathe([[.001,0],[.2,0],[.16,.12],[.12,.5],[.11,.8],[.14,.96],[.001,.96]]),
  dome:lathe([[.001,.93],[.55,.92],[.63,.99],[.61,1.13],[.5,1.31],[.3,1.45],[.001,1.5]]),
@@ -601,7 +461,6 @@ const CH=6,chunks=new Map();
  for(let k=0;k<76000;k++){let a=rnd(0,360),r=k<4000?Rout(a)-.25+rnd(0,1)**1.6*3.5:k<58000?Math.sqrt(rnd(36,74*74)):Math.sqrt(rnd(74*74,118*118));const p=at(a,r,0);if(r<Rout(a)-.3||(k<4000&&Math.abs(angDiff(a,DA))<DHALF+4))continue;const np=nearPath(p.x,p.z);if(np<.8)continue;
   p.y=groundY(p.x,p.z)-.03;const s=rnd(.8,1.2)*(np<1.4?.6:1);m4.compose(p,q.setFromEuler(e.set(0,rnd(0,6.28),0)),sc.set(s,s*rnd(.42,.62),s));
   col.set(['#5f8a32','#76983b','#6a9436','#83a046','#58802e'][rnd()*5|0]).multiplyScalar(1+rnd(-.1,.1));
-  if(Math.hypot(p.x,p.z)<RW+6&&inRoot(p.x,p.z))continue;
   const key=Math.floor(p.x/CH)+','+Math.floor(p.z/CH);let c=chunks.get(key);
   if(!c){const cx=(Math.floor(p.x/CH)+.5)*CH,cz=(Math.floor(p.z/CH)+.5)*CH;c={key,c:new V3(cx,groundY(cx,cz),cz),m:[],k:[],near:false};chunks.set(key,c)}
   c.m.push(...m4.elements);c.k.push(col.r,col.g,col.b)}
@@ -701,8 +560,6 @@ const treePlane=new THREE.Plane(new V3(0,0,-1),1e4),treeGrid=new Map(),TG=10;
   (far?LF:L)[ti].push([m,new THREE.Color(1,1,1).multiplyScalar(rnd(.88,1.06))]);
   if(!far){const c={x,z,r:t.trunk*h*w+RAD,c:cr,top:h*.45},key=Math.floor(x/TG)+','+Math.floor(z/TG);if(!treeGrid.has(key))treeGrid.set(key,[]);treeGrid.get(key).push(c)}};
  const pick=()=>{const r=rnd();return r<.3?0:r<.46?1:r<.66?2:r<.8?3:4};
- /* raízes-contraforte como obstáculo */
- for(const R of ROOTS)for(const t of [.3,.46,.6,.74,.86]){const q=rootPath(R,t),key=Math.floor(q.p.x/TG)+','+Math.floor(q.p.z/TG);if(!treeGrid.has(key))treeGrid.set(key,[]);treeGrid.get(key).push({x:q.p.x,z:q.p.z,r:q.W*.78+RAD,c:q.W,top:q.yc+.4})}
  /* poste como obstáculo */
  {const [px,pz]=window.__post,key=Math.floor(px/TG)+','+Math.floor(pz/TG);if(!treeGrid.has(key))treeGrid.set(key,[]);treeGrid.get(key).push({x:px,z:pz,r:.28+RAD,c:.3,top:6.8})}
  const gmat=vmat({clippingPlanes:[treePlane],side:THREE.FrontSide});gmat.side=THREE.DoubleSide;
@@ -935,10 +792,10 @@ for(const [a,y] of [[80,4.4],[175,1.8],[255,8.6],[5,3.2],[290,1.4]])wallItem(a,y
  for(let k=0;k<3;k++)b.put(new THREE.CylinderGeometry(.62-k*.15,.5-k*.13,.16,10,1,false,-Math.PI/2,Math.PI).translate(k*.32-.3,k*.42,0),k%2?'#c8a06a':'#b98a5a',.04);g.add(new THREE.Mesh(b.geo(),vmat()))});
 
 /* porta: batente por dentro e folha de tábuas que gira na dobradiça */
-const DOOR_H=2.5,hingeL=at(DA-DHALF+.25,DOOR_R-.1,0),hingeR=at(DA+DHALF-.25,DOOR_R-.1,0),doorW=hingeL.distanceTo(hingeR);
+const DOOR_H=2.5,hingeL=at(DA-10.8,RW-.2,0),hingeR=at(DA+10.8,RW-.2,0),doorW=hingeL.distanceTo(hingeR);
 const doorG=new THREE.Group();scene.add(doorG);doorG.position.copy(hingeL);const doorBase=Math.atan2(-(hingeR.z-hingeL.z),hingeR.x-hingeL.x);doorG.rotation.y=doorBase;
 {const b=new Bld(),n=5,pw=doorW/n;
- const topAt=x=>archH((x/doorW*2-1)*((DHALF-.25)/DHALF))-.07;
+ const topAt=x=>archH((x/doorW*2-1)*(10.8/DHALF))-.07;
  for(let k=0;k<n;k++){const x0=pw*k+.015,x1=pw*(k+1)-.015,sh=new THREE.Shape();sh.moveTo(x0,0);sh.lineTo(x1,0);for(let t=0;t<=4;t++){const x=x1+(x0-x1)*t/4;sh.lineTo(x,topAt(x))}
   b.put(new THREE.ExtrudeGeometry(sh,{depth:.1,bevelEnabled:false}).translate(0,0,-.05),k%2?'#8f5a30':'#7f4f2b',.04)}
  for(const y of [.42,1.38])for(const z of [.07,-.07])b.put(new THREE.BoxGeometry(doorW-.14,.11,.04).translate(doorW/2,y,z),'#3a3836',.02);
@@ -947,7 +804,7 @@ const doorG=new THREE.Group();scene.add(doorG);doorG.position.copy(hingeL);const
  const m=new THREE.Mesh(b.geo(),vmat());clipByCut(m.material);m.castShadow=true;doorG.add(m);
 }
 const freeEnd=phi=>hingeL.clone().add(new V3(Math.cos(doorBase+phi),0,-Math.sin(doorBase+phi)).multiplyScalar(doorW));
-const OPEN=(freeEnd(1.7).length()>freeEnd(-1.7).length()?1:-1)*1.75;
+const OPEN=(freeEnd(1.7).length()<freeEnd(-1.7).length()?1:-1)*1.75;
 let doorOpen=false,doorAng=0,doorVel=0,camSide=-1;
 const CAM_LIM=121,DOOR_TOP=2.9;
 /* quanto do corte pode ser aplicado sem que a parede baixe da altura da porta */
@@ -975,7 +832,7 @@ function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
   else if(pass&&r0>wi-.02&&r0<wo+.02){const lim=(DHALF*D*RW-RAD-.05)/r/D;a=DA+Math.max(-lim,Math.min(lim,angDiff(a,DA)))}
   else r=r0<=(wi+wo)/2?wi:wo}
  nx=r*Math.sin(a*D);nz=r*Math.cos(a*D);
- if(r>RW+.3)[nx,nz]=treePush(nx,nz);
+ if(r>RW+6)[nx,nz]=treePush(nx,nz);
  if(drv.mode==='walk')[nx,nz]=carPush(nx,nz);
  const dx=nx-P.x,dz=nz-P.z,l=Math.hypot(dx,dz)||1;
  if(blocked(nx+dx/l*.25,nz+dz/l*.25,P.y))return false;
