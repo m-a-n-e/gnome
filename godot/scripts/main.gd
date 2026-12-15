@@ -305,7 +305,7 @@ func try_move(nx: float, nz: float) -> bool:
 	var r0 := Vector2(P.x, P.z).length()
 	var on = support(P.x, P.z, P.y).s if (P.ground and P.y > 0.3) else null
 	if on != null: r = minf(on.r1 - 0.5, r)
-	if on != null: r = maxf(r, Rules.RC + 0.55 + Rules.RAD + 0.1)   # corrimão de dentro
+	if on != null: r = maxf(r, Rules.RC + 0.2 + Rules.RAD + 0.1)   # corrimão de dentro
 	r = maxf(Rules.RC + Rules.RAD + 0.05, minf(75.0, r))
 	var wi := Rules.RW - 0.55; var wo := Rules.rout(a) + Rules.RAD
 	if r > wi and r < wo:

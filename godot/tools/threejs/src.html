@@ -840,7 +840,7 @@ function stairNew(b,a0,a1,y0,y1,n,da,rise){
   Q([at(u0,RC+.01,b0),at(u1,RC+.01,b1),at(u1,RC+.01,line(u1)+rise),at(u0,RC+.01,line(u0)+rise)],str)}
  b.list.push(quadGeo(qs));
  /* corrimãos: um balaústre no meio de cada degrau */
- for(const [R,st] of [[RS-.1,1],[RC+.55,1]]){const pts=[],tops=[];
+ for(const [R,st] of [[RS-.1,1],[RC+.2,1]]){const pts=[],tops=[];
   pts.push(at(a0+.6,R,y0+rise));tops.push(at(a0+.6,R,y0+rise+.95));
   for(let i=0;i<n;i++){const u=a0+da*(i+.5),y=y0+rise*(i+1);pts.push(at(u,R,y));tops.push(at(u,R,line(u)+rise*.5+.95))}
   pts.push(at(a1-.6,R,y1));tops.push(at(a1-.6,R,y1+.95));railNew(b,pts,tops,st)}}
@@ -922,7 +922,7 @@ const support=(x,z,y)=>{const hs=heights(x,z),ok=hs.filter(f=>f.h<=y+STEP);retur
 const floorAt=(x,z,y)=>support(x,z,y).h;
 const blocked=(x,z,y)=>heights(x,z).some(f=>f.s&&f.h>y+STEP&&f.u<y+TALL);
 function tryMove(nx,nz){let [r,a]=polar(nx,nz);const r0=Math.hypot(P.x,P.z);
- const on=P.ground&&P.y>.3?support(P.x,P.z,P.y).s:null;if(on)r=Math.min(on.r1-.5,r);if(on&&on.h&&on.r1===RS)r=Math.max(r,RC+.55+RAD+.1);
+ const on=P.ground&&P.y>.3?support(P.x,P.z,P.y).s:null;if(on)r=Math.min(on.r1-.5,r);if(on&&on.h&&on.r1===RS)r=Math.max(r,RC+.2+RAD+.1);
  r=Math.max(RC+RAD+.05,Math.min(75,r));
  const wi=RW-.55,wo=Rout(a)+RAD;
  if(r>wi&&r<wo){const pass=doorAng/OPEN>.8&&P.y<1;
