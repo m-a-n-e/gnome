@@ -31,24 +31,8 @@ static func ang_diff(a: float, b: float) -> float:
 static func lobe(a: float) -> float:
 	return pow(maxf(0.0, cos(7.0 * a * D)), 2.0)
 
-# raio externo do tronco por ângulo (casca do Tripo, medido no Blender: res://world/casca_perfil.json)
-static var _rout := PackedFloat32Array()
-static var _rin := PackedFloat32Array()
-static func _load_perfil() -> void:
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/casca_perfil.json"))
-	_rout = PackedFloat32Array(d.rout)
-	_rin = PackedFloat32Array(d.rin["0.80"])
-# raio da parede de dentro (casca do Tripo) na altura do gnomo
-static func rin(a: float) -> float:
-	if _rin.is_empty(): _load_perfil()
-	var x := fposmod(a, 360.0)
-	var i := int(floor(x)); var t := x - float(i)
-	return lerpf(_rin[i % 360], _rin[(i + 1) % 360], t)
 static func rout(a: float) -> float:
-	if _rout.is_empty(): _load_perfil()
-	var x := fposmod(a, 360.0)
-	var i := int(floor(x)); var t := x - float(i)
-	return lerpf(_rout[i % 360], _rout[(i + 1) % 360], t)
+	return RW + 0.72 + (0.7 + 0.95 * lobe(a)) * 0.72 + 0.2
 
 static func at(a: float, r: float, y: float) -> Vector3:
 	return Vector3(r * sin(a * D), y, r * cos(a * D))
