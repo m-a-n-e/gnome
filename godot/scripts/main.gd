@@ -296,8 +296,14 @@ func montar_gnomo() -> void:
 	for t in range(jump.get_track_count() - 1, -1, -1):
 		if str(jump.track_get_path(t)).ends_with(":root") and jump.track_get_type(t) == Animation.TYPE_POSITION_3D:
 			jump.remove_track(t)
+	# corpo e barba usam cores chapadas gravadas nos vértices (sem textura: nada de pontinhos ao longe)
+	var cores := StandardMaterial3D.new()
+	cores.vertex_color_use_as_albedo = true
+	cores.roughness = 0.8; cores.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for m in gn.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var mi := m as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mi.set_surface_override_material(0, cores)
 	montar_barba(gn.find_child("Skeleton3D", true, false))
 	play("Idle")
 

@@ -45,6 +45,50 @@ BODY, BEARD = nomes.index('body'), nomes.index('beard')
 tex = np.array(Image.open(src.replace('gnomo.glb', 'gnomo_Image_0.jpg')).convert('RGB')).astype(int)
 H, Wd = tex.shape[:2]
 col = tex[np.clip((UV[:, 1] * H).astype(int), 0, H - 1), np.clip((UV[:, 0] * Wd).astype(int), 0, Wd - 1)]
+
+# --- cores chapadas por triângulo (tira os pontinhos da textura e o vazamento entre ilhas de UV nos mipmaps)
+PAL = np.array([[195, 8, 8], [15, 57, 46], [249, 249, 247], [8, 9, 8], [251, 195, 165]])
+def amostra(uv):
+    return tex[np.clip((uv[..., 1] * H).astype(int), 0, H - 1), np.clip((uv[..., 0] * Wd).astype(int), 0, Wd - 1)]
+votos = np.zeros((len(I), len(PAL)))
+tuv = UV[I]
+for w in [(1/3, 1/3, 1/3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6), (0.45, 0.45, 0.1), (0.1, 0.45, 0.45), (0.45, 0.1, 0.45)]:
+    c = amostra(tuv[:, 0] * w[0] + tuv[:, 1] * w[1] + tuv[:, 2] * w[2])
+    q = np.argmin(((c[:, None, :] - PAL[None]) ** 2).sum(2), 1)
+    votos[np.arange(len(I)), q] += 1
+tc = votos.argmax(1)
+# triângulo de cor diferente de todos os vizinhos vira a cor da vizinhança
+_, wq = np.unique(np.round(P, 5), axis=0, return_inverse=True); wq = wq.ravel()
+ares = {}
+for ti, t in enumerate(I):
+    for a_, b_ in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+        ares.setdefault(tuple(sorted((wq[a_], wq[b_]))), []).append(ti)
+viz_t = [[] for _ in range(len(I))]
+for ts in ares.values():
+    for x in ts:
+        viz_t[x] += [y for y in ts if y != x]
+for _ in range(3):
+    novo_tc = tc.copy()
+    for ti in range(len(I)):
+        vs = tc[viz_t[ti]]
+        if len(vs) and not (vs == tc[ti]).any():
+            novo_tc[ti] = np.bincount(vs, minlength=len(PAL)).argmax()
+    tc = novo_tc
+# vértice compartilhado por triângulos de cores diferentes é duplicado (borda nítida)
+chave = {}; novos_v = []; I2 = np.zeros_like(I)
+for ti, t in enumerate(I):
+    for m, v in enumerate(t):
+        k_ = (v, tc[ti])
+        if k_ not in chave: chave[k_] = len(novos_v); novos_v.append(k_)
+        I2[ti, m] = chave[k_]
+orig = np.array([v for v, _ in novos_v]); vcor = np.array([c for _, c in novos_v])
+P, N, UV, J, W, I = P[orig], N[orig], UV[orig], J[orig], W[orig], I2
+col = PAL[vcor]
+print('cores: vértices', len(orig), 'contagem', np.bincount(tc))
+def lin(c):
+    c = c / 255.0
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+C = np.hstack([lin(col.astype(float)), np.ones((len(col), 1))]).astype(np.float32)
 branco = (col.min(1) > 150) & (col.max(1) - col.min(1) < 60)
 dom = J[np.arange(len(J)), W.argmax(1)]
 sel = branco & (P[:, 2] > 0.08) & (P[:, 1] < 0.78) & np.isin(dom, [BODY, BEARD])
@@ -127,7 +171,7 @@ while fila:
 kf = np.clip(dist[wid] / 6.0, 0, 1) * (P[:, 1] < Y0 + 0.06)
 kf[~selw[wid]] = 0
 P2 = P.copy()
-P2[:, 2] = P[:, 2] - kf * np.clip(P[:, 2] - 0.22, 0, None) * 0.55   # achata a barba de baixo em direção ao peito
+P2[:, 2] = P[:, 2] - kf * np.clip(P[:, 2] - 0.2, 0, None) * 0.7   # achata a barba de baixo em direção ao peito
 P2 -= N * (kf * 0.012)[:, None]
 
 # --- malha da barba (cópia dos triângulos, um pouco inflada para cobrir o fundo)
@@ -167,7 +211,8 @@ bprim = {'attributes': {
     'NORMAL': novo(Nn.astype(np.float32), 'VEC3', 5126, 34962),
     'TEXCOORD_0': novo(UVn, 'VEC2', 5126, 34962),
     'JOINTS_0': novo(Jn, 'VEC4', 5121, 34962),
-    'WEIGHTS_0': novo(Wn, 'VEC4', 5126, 34962)},
+    'WEIGHTS_0': novo(Wn, 'VEC4', 5126, 34962),
+    'COLOR_0': novo(np.vstack([C[bv], C[bv]]), 'VEC4', 5126, 34962)},
     'indices': novo(Ib.reshape(-1, 1), 'SCALAR', 5123 if len(Pn) < 65535 else 5125, 34963),
     'material': prim['material'], 'mode': 4}
 j['meshes'].append({'name': 'Barba', 'primitives': [bprim]})
@@ -176,7 +221,26 @@ rig = [i for i, n in enumerate(j['nodes']) if n['name'] == 'GnomeRig'][0]
 j['nodes'][rig]['children'].append(len(j['nodes']) - 1)
 
 # o forro do corpo fica um pouco mais para dentro que as costas da barba
-prim['attributes']['POSITION'] = novo((P2 - N * (kf * 0.01)[:, None]).astype(np.float32), 'VEC3', 5126, 34962, True)
+# o corpo é regravado inteiro (os vértices foram duplicados nas bordas de cor)
+# o forro embaixo da barba fica verde como a roupa, recuado: não aparece uma segunda barba parada
+C2 = C.copy()
+dom2 = J[np.arange(len(J)), W.argmax(1)]
+verde = np.append(lin(PAL[1].astype(float)), 1.0)
+mk = np.clip(kf * 4.0, 0, 1)
+# todo o branco da frente do corpo (o que sobra em volta da barba) também vira roupa
+mk[(vcor == 2) & (P[:, 2] > 0.05) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
+mk = mk[:, None]
+C2 = (C2 * (1 - mk) + verde * mk).astype(np.float32)
+prim['attributes'] = {
+    'POSITION': novo((P2 - N * (kf * 0.03)[:, None]).astype(np.float32), 'VEC3', 5126, 34962, True),
+    'NORMAL': novo(N, 'VEC3', 5126, 34962),
+    'TEXCOORD_0': novo(UV, 'VEC2', 5126, 34962),
+    'JOINTS_0': novo(J, 'VEC4', 5121, 34962),
+    'WEIGHTS_0': novo(W.astype(np.float32), 'VEC4', 5126, 34962),
+    'COLOR_0': novo(C2, 'VEC4', 5126, 34962)}
+prim['indices'] = novo(I.reshape(-1, 1), 'SCALAR', 5125, 34963)
+# o material passa a usar só a cor dos vértices
+m0 = j['materials'][prim['material']]['pbrMetallicRoughness']; m0.pop('baseColorTexture', None)
 
 # --- grava
 j['buffers'][0]['byteLength'] = len(buf)
