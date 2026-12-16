@@ -1,73 +1,46 @@
-# Gnomo na Torre — jogabilidade (versão Godot do protótipo).
-# Física própria em coordenadas polares (escada, andar, parede e porta), câmera em terceira pessoa (dentro e fora), carro com rig e o ciclo de dia e noite.
+# Gnomo no Campo — um campo de grama com morros suaves, o gnomo e o carrinho dele.
+# Tudo é montado aqui: céu, sol, chão, grama (com vento e rastro), gnomo, carro e câmera em terceira pessoa.
 extends Node3D
 
+const VJ := 7.4          # impulso do pulo
+const G := 20.0          # gravidade
+const ANDA := 3.2
+const CORRE := 5.2
+const RAIO := 0.42       # raio do gnomo (colisão com o carro)
 
-@onready var world: Node3D = $World
-@onready var grass: Node3D = $Grama
-@onready var hero: Node3D = $Hero
-@onready var cam: Camera3D = $Camera
-@onready var sun: DirectionalLight3D = $Sol
-@onready var env: Environment = $Ambiente.environment
-@onready var ui: CanvasLayer = $UI
-
-var sky_mat: ShaderMaterial
+var cam: Camera3D
+var sun: DirectionalLight3D
+var hero: Node3D
 var ap: AnimationPlayer
 var skel: Skeleton3D
-var lean: GnomeLean
 var bone_body := -1
+var cur_anim := ""
+var chao_mat: ShaderMaterial
+var grama: Array = []   # [{mi, mat, passo}]
+var ui_dica: Label
+var ui_aviso: Label
 
-# ---------- estado do gnomo ----------
+# ---------- gnomo ----------
 var P := {x = 0.0, y = 0.0, z = 0.0, vy = 0.0, ground = true, face = 0.0}
-var START := Vector3.ZERO
-const VJ := 7.4
-const G := 20.0
-
-# ---------- superfícies: escadas e andares ----------
-var surfaces: Array = []
-var trees: Dictionary = {}   # grade de colisores
-var tree_list: Array = []
-
-# ---------- porta ----------
-var door: Node3D
-var door_w := 2.0
-var door_base := 0.0
-var OPEN := 1.75      # para dentro
-var OPEN_OUT := -1.5  # para fora
-var door_tgt := 1.75
-const DOOR_R := Rules.RW - 0.2  # plano da folha
-var door_open := false
-var door_ang := 0.0
-var door_vel := 0.0
-
-# ---------- câmera ----------
-var paused := true
-var cam_ds := 6.0
-var last_dt := 0.016
-var out_yaw := 0.0
-var out_yaw_vel := 0.0
-var out_pitch := 0.3
-var out_dist := 5.5
-var last_look := -9.0
-var view_yaw := 0.0
-var ttime := 0.0
 var jump_q := false
 var land_t := 0.0
 var shown := 0.0
-var cur_anim := ""
-var wind := 0.0
 
-# ---------- dia e noite ----------
-var hour := 9.5
-var night_k := 0.0
-const SUN_AZ := 3.7
-var SUN_DIR := Vector3.UP
-var MOON_DIR := Vector3.DOWN
-var LIGHT_DIR := Vector3.UP
-var TOD: Array = []
+# ---------- câmera ----------
+var out_yaw := PI
+var out_yaw_vel := 0.0
+var out_pitch := 0.32
+var out_dist := 5.5
+var last_look := -9.0
+var cam_ds := 5.5
+var ttime := 0.0
 
-# ---------- grama ----------
-var chunks: Array = []
+# ---------- rastro na grama ----------
+var rastro: Array = []        # {a: Vector4, b: Vector4}
+var rastro_t := 0.0
+var rastro_p := Vector2.ZERO  # onde o último pedaço do gnomo terminou
+var carro_t := 0.0
+var no_ar := false
 
 # ---------- carro ----------
 var car: Node3D
@@ -75,20 +48,104 @@ var chassis: Node3D
 var steer_spin: Node3D
 var car_hands: Array = []
 var wheels: Array = []
-var car_glow: ShaderMaterial
+var car_glow: StandardMaterial3D
 var car_light: OmniLight3D
 var S := {}
 var drv := {mode = "walk", t = 0.0, from = Vector3.ZERO, to = Vector3.ZERO, fy = 0.0, blend = 0.0, zoom = 0.0}
 var puffs: Array = []
 var arms: Array = []
-var path_lights: Array = []
-var win_lights: Array = []  # luz do dia entrando pelas janelas
 
 func _ready() -> void:
 	randomize()
-	sky_mat = env.sky.sky_material
-	# gnomo
-	var gn := hero.get_node("Gnomo")
+	montar_ambiente()
+	montar_chao()
+	montar_grama()
+	montar_gnomo()
+	montar_carro()
+	montar_ui()
+	P.x = 0.0; P.z = 0.0; P.y = Terreno.h(0, 0); shown = P.y
+	rastro_p = Vector2(P.x, P.z)
+	view()
+
+# ================= montagem =================
+func montar_ambiente() -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/ceu.gdshader")
+	sky.sky_material = sm
+	env.background_mode = Environment.BG_SKY; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.9
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.70, 0.83, 0.97); env.fog_depth_begin = 120.0; env.fog_depth_end = 470.0; env.fog_depth_curve = 1.3
+	env.fog_sky_affect = 0.0
+	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.04
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.12; env.adjustment_contrast = 1.04
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+	sun = DirectionalLight3D.new(); sun.name = "Sol"
+	var sdir := Vector3(0.45, 0.62, -0.64).normalized()
+	sun.look_at_from_position(Vector3.ZERO, -sdir, Vector3.UP)
+	sun.light_color = Color(1.0, 0.96, 0.88); sun.light_energy = 1.35
+	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_blur = 1.5
+	add_child(sun)
+	sm.set_shader_parameter("sol_dir", sdir)
+	cam = Camera3D.new(); cam.fov = 60.0; cam.near = 0.05; cam.far = 900.0; add_child(cam); cam.current = true
+
+func montar_chao() -> void:
+	var mi := MeshInstance3D.new(); mi.name = "Chao"
+	mi.mesh = Terreno.malha()
+	chao_mat = ShaderMaterial.new(); chao_mat.shader = load("res://shaders/chao.gdshader")
+	mi.material_override = chao_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+func folha() -> ArrayMesh:
+	# uma folha: tiras que afinam até a ponta; UV = (lado, altura relativa)
+	var ts := [0.0, 0.22, 0.45, 0.66, 0.84]
+	var v := PackedVector3Array(); var uv := PackedVector2Array(); var idx := PackedInt32Array()
+	for t in ts:
+		for s in [-0.5, 0.5]:
+			v.append(Vector3(s, t, 0)); uv.append(Vector2(s, t))
+	v.append(Vector3(0, 1, 0)); uv.append(Vector2(0, 1))
+	for k in ts.size() - 1:
+		var a := k * 2
+		idx.append_array([a, a + 2, a + 1, a + 1, a + 2, a + 3])
+	var n := ts.size() * 2
+	idx.append_array([n - 2, n, n - 1])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func montar_grama() -> void:
+	var mesh := folha()
+	# anel de perto (denso) e anel de fora (mais espaçado, folhas um pouco mais largas)
+	for cfg in [{grade = 420, passo = 0.066, largura = 0.024, dentro = false, fora = 13.6},
+				{grade = 430, passo = 0.17, largura = 0.05, dentro = true, fora = 36.0}]:
+		var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/grama.gdshader")
+		mat.set_shader_parameter("grade", cfg.grade); mat.set_shader_parameter("passo", cfg.passo)
+		mat.set_shader_parameter("largura", cfg.largura)
+		mat.set_shader_parameter("anel_fora", cfg.dentro)
+		mat.set_shader_parameter("brilho", 1.1 if cfg.dentro else 1.0); mat.set_shader_parameter("raio_fora", cfg.fora)
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
+		var n: int = cfg.grade * cfg.grade
+		mm.instance_count = n
+		var buf := PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+		while buf.size() < n * 12: buf.append_array(buf)
+		buf.resize(n * 12); mm.buffer = buf
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-60, -40, -60), Vector3(120, 80, 120))
+		add_child(mi)
+		grama.append({mi = mi, mat = mat, passo = cfg.passo})
+
+func montar_gnomo() -> void:
+	hero = Node3D.new(); hero.name = "Gnomo"; add_child(hero)
+	var gn: Node3D = (load("res://assets/gnome/gnomo.glb") as PackedScene).instantiate()
+	hero.add_child(gn)
 	ap = gn.find_child("AnimationPlayer", true, false)
 	skel = gn.find_child("Skeleton3D", true, false)
 	for n in ["Idle", "Walk"]:
@@ -97,287 +154,14 @@ func _ready() -> void:
 	for t in range(jump.get_track_count() - 1, -1, -1):
 		if str(jump.track_get_path(t)).ends_with(":root") and jump.track_get_type(t) == Animation.TYPE_POSITION_3D:
 			jump.remove_track(t)
-	lean = GnomeLean.new()
-	skel.add_child(lean)
-	bone_body = skel.find_bone("body")
+	if skel: bone_body = skel.find_bone("body")
 	for m in gn.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	play("Idle")
-	# dados do mundo
-	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/colliders.json"))
-	START = Vector3(data.start.x, 0, data.start.z)
-	for t in data.trees:
-		add_tree_collider(t[0], t[1], t[2], t[3], t[4])
-	door = world.get_node("Casa/Porta")
-	door_w = door.get_meta("doorW"); door_base = door.get_meta("doorBase"); OPEN = door.get_meta("OPEN"); OPEN_OUT = -signf(OPEN) * 1.4; door_tgt = OPEN
-	setup_surfaces()
-	setup_grass()
-	setup_car()
-	setup_tod()
-	path_lights = world.get_node("Luzes/PostesDoCaminho").get_children()
-	for l in world.get_node("Luzes").get_children():
-		if l.name.begins_with("Janela"): win_lights.append(l)
-	reset_hero()
-	out_yaw = P.face + PI; view_yaw = out_yaw  # câmera em terceira pessoa atrás do gnomo
-	ui.play_pressed.connect(resume)
-	ui.restart_pressed.connect(func(): reset_hero(); resume())
-	ui.show_start()
 
-# ================= entrada =================
-func _unhandled_input(ev: InputEvent) -> void:
-	if ev.is_action_pressed("pause"):
-		if paused: resume()
-		else: pause()
-		get_viewport().set_input_as_handled()
-		return
-	if paused:
-		return
-	if ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		out_yaw -= ev.relative.x * 0.0026
-		out_pitch = clampf(out_pitch + ev.relative.y * 0.002, -0.1, 1.0)
-		last_look = ttime
-	elif ev is InputEventMouseButton and ev.pressed:
-		if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			var dy := -1.0 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
-			out_dist = clampf(out_dist + dy * 0.4, 3.0, 11.0)
-		elif ev.button_index == MOUSE_BUTTON_LEFT:
-			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			else:
-				click_door()
-	elif ev.is_action_pressed("jump"):
-		jump_q = true
-	elif ev.is_action_pressed("restart"):
-		reset_hero()
-	elif ev.is_action_pressed("interact"):
-		if not car_key():
-			toggle_door(false)
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and not paused:
-		pause()
-
-func pause() -> void:
-	if paused: return
-	paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	ui.show_pause()
-
-func resume() -> void:
-	paused = false
-	ui.hide_pause()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-func reset_hero() -> void:
-	car_exit_now()
-	P.x = START.x; P.y = 0.0; P.z = START.z; P.vy = 0.0; P.ground = true; P.face = 0.0
-
-func play(n: String, blend := 0.12, speed := 1.0, at := -1.0) -> void:
-	if cur_anim != n:
-		ap.play(n, blend, speed)
-		cur_anim = n
-	elif speed != ap.get_playing_speed():
-		ap.play(n, -1, speed)
-	if at >= 0.0:
-		ap.seek(at, true)
-
-# ================= mundo: escadas, andares e colisores =================
-func setup_surfaces() -> void:
-	var bnodes := {}
-	for n in world.get_node("Casa/Interior/Blocos").get_children():
-		bnodes[n.get_meta("block_name")] = n
-	# escada suspensa colada na parede e o andar de cima com o vão dela (mesmo desenho do gerador)
-	var hole_end := 32.0 + ST_SPAN - ST_SPAN / ST_N
-	var layout := [
-		{name = "escada 1", stair = true, a0 = Rules.DA + 32.0, sgn = 1.0, y0 = 0.0, y1 = Rules.LV},
-		{name = "andar 1", stair = false, full = true, y0 = Rules.LV, hole = [30.0, hole_end]}]
-	for spec in layout:
-		if not bnodes.has(spec.name): continue
-		var sf: Dictionary = spec.duplicate()
-		if sf.stair:
-			sf.n = ST_N; sf.da = ST_SPAN / ST_N; sf.rise = (sf.y1 - sf.y0) / ST_N
-		surfaces.append(sf)
-
-const SR0 := Rules.RW - 1.85
-const SR1 := Rules.RW - 0.02
-const MEZ_C := 0.4
-const ST_N := 18
-const ST_SPAN := 60.0
-
-func surf_d(s: Dictionary, a: float) -> float:
-	return fposmod(s.sgn * (a - s.a0), 360.0)
-
-# o ponto está na superfície? m encolhe a área (para o gnomo não passar do corrimão)
-func in_surf(s: Dictionary, x: float, z: float, m := 0.0) -> bool:
-	var r := Vector2(x, z).length(); var a := fposmod(atan2(x, z) / Rules.D, 360.0)
-	if s.stair:
-		return surf_d(s, a) <= ST_SPAN - (0.5 if m > 0.0 else 0.0) and r >= SR0 + m and r <= SR1 + 0.4
-	var dir := Vector2(sin(Rules.DA * Rules.D), cos(Rules.DA * Rules.D))
-	if (not s.get("full", false) and Vector2(x, z).dot(dir) < MEZ_C + m) or r > Rules.RW + 0.4: return false
-	var dd := Rules.ang_diff(a, Rules.DA)
-	var h0: float = s.hole[0]; var h1: float = s.hole[1]
-	if m > 0.0:   # a ponta perto da porta ganha folga; a outra é a saída da escada
-		if absf(h0) < absf(h1): h0 -= 2.0
-		else: h1 += 2.0
-	return not (r >= SR0 - 0.05 - m and dd >= h0 and dd <= h1)
-
-func surf_h_at(s: Dictionary, x: float, z: float) -> float:
-	return surf_h(s, surf_d(s, fposmod(atan2(x, z) / Rules.D, 360.0)) if s.stair else 0.0)
-
-func surf_h(s: Dictionary, d: float) -> float:
-	if s.stair:
-		return s.y0 + s.rise * mini(s.n, floori(d / s.da) + 1)
-	return s.y0
-
-func surf_under(s: Dictionary, h: float) -> float:
-	if s.stair:
-		return h - 0.38   # escada suspensa: dá para passar por baixo onde ela já está alta
-	return h - 0.42
-
-func add_tree_collider(x: float, z: float, r: float, c: float, top: float) -> void:
-	var key := Vector2i(floori(x / Rules.TG), floori(z / Rules.TG))
-	if not trees.has(key): trees[key] = []
-	var t := {x = x, z = z, r = r, c = c, top = top}
-	trees[key].append(t)
-	tree_list.append(t)
-
-func trees_near(x: float, z: float) -> Array:
-	var out := []
-	var gx := floori(x / Rules.TG); var gz := floori(z / Rules.TG)
-	for i in range(-1, 2):
-		for j in range(-1, 2):
-			var k := Vector2i(gx + i, gz + j)
-			if trees.has(k): out.append_array(trees[k])
-	return out
-
-func tree_push(x: float, z: float) -> Vector2:
-	for t in trees_near(x, z):
-		var dx: float = x - t.x; var dz: float = z - t.z; var d := sqrt(dx * dx + dz * dz)
-		if d < t.r:
-			var f: float = t.r / maxf(d, 1e-3)
-			x = t.x + dx * f; z = t.z + dz * f
-	return Vector2(x, z)
-
-# ================= física =================
-func heights(x: float, z: float) -> Array:
-	var pa := Rules.polar(x, z); var r := pa.x; var a := pa.y
-	var base := 0.0
-	if r < Rules.rout(a) - 0.2: base = 0.0
-	elif absf(Rules.ang_diff(a, Rules.DA)) < Rules.DHALF + 3 and r < Rules.rout(a) + 1.05: base = 0.04
-	elif absf(Rules.ang_diff(a, Rules.DA)) < Rules.DHALF + 6 and r < Rules.rout(a) + 1.8: base = -0.12
-	else: base = Rules.ground_y(x, z)
-	var out := [{h = base, u = -1.0, s = null}]
-	for s in surfaces:
-		if in_surf(s, x, z):
-			var h := surf_h_at(s, x, z)
-			out.append({h = h, u = surf_under(s, h), s = s})
-	return out
-
-func support(x: float, z: float, y: float) -> Dictionary:
-	var hs := heights(x, z)
-	var best = null
-	for f in hs:
-		if f.h <= y + Rules.STEP and (best == null or f.h > best.h):
-			best = f
-	return best if best != null else hs[0]
-
-func floor_at(x: float, z: float, y: float) -> float:
-	return support(x, z, y).h
-
-func blocked(x: float, z: float, y: float) -> bool:
-	for f in heights(x, z):
-		if f.s != null and f.h > y + Rules.STEP and f.u < y + Rules.TALL:
-			return true
-	return false
-
-func in_door_ang(a: float, r: float) -> bool:
-	return absf(Rules.ang_diff(a, Rules.DA)) * Rules.D * r < Rules.DHALF * Rules.D * Rules.RW - Rules.RAD - 0.05
-
-func try_move(nx: float, nz: float) -> bool:
-	var pa := Rules.polar(nx, nz); var r := pa.x; var a := pa.y
-	var r0 := Vector2(P.x, P.z).length()
-	var on = support(P.x, P.z, P.y).s if (P.ground and P.y > 0.3) else null
-	r = maxf(0.001, minf(75.0, r))
-	var wi := Rules.RW - 0.55; var wo := Rules.rout(a) + Rules.RAD
-	if r > wi and r < wo:
-		var a0 := Rules.polar(P.x, P.z).y
-		var in_tun := r0 > wi - 0.05 and r0 < wo + 0.05 and in_door_ang(a0, maxf(r0, 0.5))
-		if in_door_ang(a, r) or in_tun:
-			# vão da porta: as laterais seguram; a folha fechada barra no plano dela
-			if not in_door_ang(a, r):
-				var lim := (Rules.DHALF * Rules.D * Rules.RW - Rules.RAD - 0.05) / r / Rules.D
-				a = Rules.DA + clampf(Rules.ang_diff(a, Rules.DA), -lim, lim)
-			if not door_pass():
-				r = minf(r, DOOR_R - Rules.RAD) if r0 < DOOR_R else maxf(r, DOOR_R + Rules.RAD)
-		else:
-			r = wi if r0 <= (wi + wo) / 2.0 else wo
-	nx = r * sin(a * Rules.D); nz = r * cos(a * Rules.D)
-	if r > Rules.RW + 0.3:
-		var v := tree_push(nx, nz); nx = v.x; nz = v.y
-	# no alto (escada/mezanino) só anda para onde ainda há piso na mesma altura: o corrimão segura
-	if on != null:
-		var ok := false
-		for s in surfaces:
-			if in_surf(s, nx, nz, 0.32) and absf(surf_h_at(s, nx, nz) - P.y) <= Rules.STEP + 0.05:
-				ok = true; break
-		if not ok: return false
-	if drv.mode == "walk":
-		var v := car_push(nx, nz); nx = v.x; nz = v.y
-	var dx: float = nx - P.x; var dz: float = nz - P.z; var l := sqrt(dx * dx + dz * dz)
-	if l == 0.0: l = 1.0
-	if blocked(nx + dx / l * 0.25, nz + dz / l * 0.25, P.y): return false
-	if on != null and floor_at(nx + dx / l * 0.3, nz + dz / l * 0.3, P.y) < P.y - 0.5: return false
-	P.x = nx; P.z = nz
-	return true
-
-# ================= porta =================
-func near_door() -> bool:
-	if P.y > 1.2 or drv.mode != "walk": return false
-	var leaf := door.to_global(Vector3(door_w / 2.0, 1.0, 0.0))
-	var pa := Rules.polar(P.x, P.z); var r := pa.x; var a := pa.y
-	var lat := absf(r * sin(Rules.ang_diff(a, Rules.DA) * Rules.D))
-	if lat < 1.45 and r > Rules.RW - 1.4 and r < Rules.rout(Rules.DA) + 2.1: return true
-	return Vector2(P.x - leaf.x, P.z - leaf.z).length() < 1.1
-
-func toggle_door(force: bool) -> bool:
-	if not force and not near_door(): return false
-	var pa := Rules.polar(P.x, P.z)
-	if not door_open:
-		# empurra: de dentro abre para fora, de fora abre para dentro
-		door_tgt = OPEN_OUT if pa.x < DOOR_R else OPEN
-		door_open = true
-		return true
-	# fechar sempre pode; se o gnomo estiver em cima do plano da folha, fica do lado de onde veio
-	door_open = false
-	if in_door_ang(pa.y, pa.x) and absf(pa.x - DOOR_R) < Rules.RAD:
-		var nr := DOOR_R - Rules.RAD if pa.x < DOOR_R else DOOR_R + Rules.RAD
-		P.x = nr * sin(pa.y * Rules.D); P.z = nr * cos(pa.y * Rules.D)
-	return true
-
-func door_pass() -> bool:
-	return door_open and absf(door_ang) > 0.8 * absf(door_tgt)
-
-func click_door() -> void:
-	# raio do centro da tela contra a caixa da porta
-	var vp := get_viewport().get_visible_rect().size * 0.5
-	var o := cam.project_ray_origin(vp); var d := cam.project_ray_normal(vp)
-	var c := Rules.at(Rules.DA, (Rules.RW + Rules.rout(Rules.DA)) / 2.0 + 0.4, 1.35)
-	var b := Basis(Vector3.UP, Rules.DA * Rules.D)
-	var half := Vector3(1.4, 1.45, (Rules.rout(Rules.DA) - Rules.RW + 1.8) / 2.0)
-	var lo := b.inverse() * (o - c); var ld := b.inverse() * d
-	var tmin := -1e9; var tmax := 1e9
-	for k in 3:
-		if absf(ld[k]) < 1e-6:
-			if absf(lo[k]) > half[k]: return
-		else:
-			var t1 := (-half[k] - lo[k]) / ld[k]; var t2 := (half[k] - lo[k]) / ld[k]
-			tmin = maxf(tmin, minf(t1, t2)); tmax = minf(tmax, maxf(t1, t2))
-	if tmax < maxf(tmin, 0.0): return
-	if near_door(): toggle_door(true)
-
-# ================= carro =================
-func setup_car() -> void:
-	car = world.get_node("Carro")
+func montar_carro() -> void:
+	car = (load("res://assets/carro/carro.tscn") as PackedScene).instantiate()
+	add_child(car)
 	chassis = car.get_node("Chassi")
 	steer_spin = chassis.get_node("Volante/Giro")
 	car_hands = [steer_spin.get_node("MaoE"), steer_spin.get_node("MaoD")]
@@ -385,12 +169,13 @@ func setup_car() -> void:
 		var w := car.get_node("Roda%d" % k)
 		wheels.append({steer = w, spin = w.get_node("Giro"), front = w.position.z > 0})
 	var lan: GeometryInstance3D = chassis.get_node("Lanternas")
-	car_glow = (lan.material_override as ShaderMaterial).duplicate()
+	car_glow = (lan.material_override as StandardMaterial3D).duplicate()
 	lan.material_override = car_glow
 	car_light = chassis.get_node("Farol")
-	S = {x = car.position.x, z = car.position.z, yaw = car.rotation.y, speed = 0.0, steer = 0.0, dist = 0.0, pit = 0.0, rol = 0.0,
+	for m in car.find_children("*", "MeshInstance3D", true, false):
+		if m.name != "Vidros": (m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	S = {x = 4.5, z = 5.5, yaw = -0.6, speed = 0.0, steer = 0.0, dist = 0.0, pit = 0.0, rol = 0.0,
 		p = 0.0, pv = 0.0, r = 0.0, rv = 0.0, h = 0.0, hv = 0.0, engine = 0.0, crank = 0.0, on = false, yaw_rate = 0.0, puff_t = 0.0, acc_f = 0.0}
-	# fumacinha
 	var sphere := SphereMesh.new(); sphere.radius = 1.0; sphere.height = 2.0; sphere.radial_segments = 8; sphere.rings = 4
 	for i in 14:
 		var m := MeshInstance3D.new(); m.mesh = sphere
@@ -399,7 +184,7 @@ func setup_car() -> void:
 		m.material_override = mat; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visible = false
 		add_child(m)
 		puffs.append({m = m, mat = mat, t = 9.0, v = Vector3.ZERO})
-	# braços (mangas) para dirigir
+	# braços (mangas) para segurar o volante
 	var sleeve := StandardMaterial3D.new(); sleeve.albedo_color = Color("#24452f"); sleeve.roughness = 0.85
 	var cyl := CylinderMesh.new(); cyl.top_radius = 1.0; cyl.bottom_radius = 1.0; cyl.height = 1.0; cyl.radial_segments = 18; cyl.cap_top = false; cyl.cap_bottom = false
 	var sph := SphereMesh.new(); sph.radius = 1.0; sph.height = 2.0; sph.radial_segments = 18; sph.rings = 10
@@ -411,32 +196,244 @@ func setup_car() -> void:
 			var m := MeshInstance3D.new(); m.mesh = sph; m.material_override = sleeve; add_child(m); A[k] = m
 		arms.append(A)
 	arms_off()
+	car_physics(0.0, 0.0, 0.0)
 
+func montar_ui() -> void:
+	var cl := CanvasLayer.new(); add_child(cl)
+	ui_dica = Label.new()
+	ui_dica.text = "WASD andar · Shift correr · Espaço pular · E carro · mouse gira a câmera · roda zoom · Esc solta o mouse"
+	ui_dica.add_theme_font_size_override("font_size", 17)
+	ui_dica.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+	ui_dica.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	ui_dica.add_theme_constant_override("shadow_offset_y", 2)
+	ui_dica.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); ui_dica.position += Vector2(18, -40)
+	cl.add_child(ui_dica)
+	ui_aviso = Label.new()
+	ui_aviso.add_theme_font_size_override("font_size", 22)
+	ui_aviso.add_theme_color_override("font_color", Color(1, 1, 1))
+	ui_aviso.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	ui_aviso.add_theme_constant_override("shadow_offset_y", 2)
+	ui_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ui_aviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); ui_aviso.position += Vector2(-200, -90); ui_aviso.size.x = 400
+	cl.add_child(ui_aviso)
+
+# ================= entrada =================
+func _unhandled_input(ev: InputEvent) -> void:
+	if ev.is_action_pressed("pause"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	if ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		out_yaw -= ev.relative.x * 0.0026
+		out_pitch = clampf(out_pitch + ev.relative.y * 0.002, -0.05, 1.1)
+		last_look = ttime
+	elif ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			out_dist = clampf(out_dist + (-0.4 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 0.4), 2.5, 12.0)
+		elif ev.button_index == MOUSE_BUTTON_LEFT:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif ev.is_action_pressed("jump"):
+		jump_q = true
+	elif ev.is_action_pressed("interact"):
+		car_key()
+
+func play(n: String, blend := 0.12, speed := 1.0, at := -1.0) -> void:
+	if cur_anim != n:
+		ap.play(n, blend, speed)
+		cur_anim = n
+	elif speed != ap.get_playing_speed():
+		ap.play(n, -1, speed)
+	if at >= 0.0:
+		ap.seek(at, true)
+
+static func turn(a: float, b: float, k: float) -> float:
+	return a + atan2(sin(b - a), cos(b - a)) * k
+
+# ================= quadro a quadro =================
+func _process(delta: float) -> void:
+	step(minf(0.05, delta))
+	view()
+
+func step(dt: float) -> void:
+	ttime += dt
+	var ix := signf(Input.get_axis("move_left", "move_right"))
+	var iy := signf(Input.get_axis("move_back", "move_forward"))
+	var f := car_physics(dt, ix, iy)
+	var in_car: bool = drv.mode != "walk"
+	if in_car: ix = 0.0; iy = 0.0; jump_q = false
+	var len_ := sqrt(ix * ix + iy * iy)
+	var run := Input.is_action_pressed("run")
+	if len_ > 0.0:
+		ix /= len_; iy /= len_
+		var s := sin(out_yaw); var c := cos(out_yaw)
+		var vx := c * ix - s * iy; var vz := -s * ix - c * iy; var sp := (CORRE if run else ANDA) * dt
+		var np := car_push(P.x + vx * sp, P.z + vz * sp)
+		np = np.limit_length(Terreno.LIMITE)
+		P.x = np.x; P.z = np.y
+		P.face = turn(P.face, atan2(vx, vz), minf(1.0, dt * 14.0))
+	if jump_q and P.ground:
+		P.vy = VJ; P.ground = false; play("Jump", 0.05, 0.9, 0.32); land_t = 0.0
+	jump_q = false
+	var g := Terreno.h(P.x, P.z)
+	if not in_car:
+		if P.ground and P.y - g <= 0.35:
+			P.y = g
+		else:
+			P.ground = false; P.vy -= G * dt
+			var ny: float = P.y + P.vy * dt
+			if P.vy <= 0 and ny <= g:
+				P.y = g; P.vy = 0.0; P.ground = true; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
+				pisada(0.85, 3.4)   # ao cair, a grama em volta abaixa de uma vez
+			else:
+				P.y = ny
+	land_t -= dt
+	if not in_car and P.ground and (land_t <= 0 or len_ > 0):
+		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
+	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y
+	if not in_car:
+		hero.global_transform = Transform3D(Basis(Vector3.UP, P.face), Vector3(P.x, shown, P.z))
+	drv.zoom += ((2.6 if in_car else 0.0) - drv.zoom) * minf(1.0, dt * 1.5)
+	if drv.mode == "enter" or drv.mode == "exit":
+		drv.t += dt
+		var T := 0.72 if drv.mode == "enter" else 0.66
+		var u := minf(1.0, drv.t / T); var e3 := u * u * (3.0 - 2.0 * u)
+		var a: Vector3 = drv.from if drv.mode == "enter" else seat_w()
+		var b: Vector3 = seat_w() if drv.mode == "enter" else drv.to
+		var pos := a.lerp(b, e3); pos.y += sin(PI * u) * 1.25
+		var ya: float = drv.fy if drv.mode == "enter" else S.yaw
+		var yb: float = S.yaw
+		if drv.mode == "exit":
+			var side: float = (drv.to - Vector3(S.x, 0, S.z)).dot(Vector3(cos(S.yaw), 0, -sin(S.yaw)))
+			yb = S.yaw + PI / 2.0 * (1.0 if side > 0 else -1.0)
+		var yaw := turn(ya, yb, e3)
+		var sq := (1.0 - 0.5 * u) if u < 0.12 else ((1.0 - (u - 0.9) * 1.2) if u > 0.9 else 1.0 + 0.06 * sin(PI * u))
+		hero.global_transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))), pos)
+		P.x = pos.x; P.z = pos.z; P.y = pos.y; P.face = yaw
+		if u >= 1.0:
+			if drv.mode == "enter":
+				drv.mode = "drive"; S.hv -= 0.9; S.rv += 0.25; S.on = true; S.crank = 0.5; play("Idle", 0.15)
+			else:
+				drv.mode = "walk"; P.x = drv.to.x; P.z = drv.to.z; P.y = drv.to.y; P.vy = 0.0; P.ground = true; P.face = yaw
+				shown = P.y; S.hv += 0.5; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
+				hero.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(P.x, P.y, P.z))
+				rastro_p = Vector2(P.x, P.z); pisada(0.8, 3.2)
+	if drv.mode != "drive":
+		arms_off(); drv.blend = 0.0
+	else:
+		car_gnome(dt, f)
+		P.x = hero.global_position.x; P.z = hero.global_position.z; P.face = S.yaw; shown = hero.global_position.y
+	# a câmera volta sozinha para trás do gnomo quando ele anda
+	var follow: bool = len_ > 0 or (drv.mode == "drive" and absf(S.speed) > 0.6)
+	if follow and ttime - last_look > 1.2:
+		var wv := 2.2 if drv.mode == "drive" else 1.6
+		var dv := atan2(sin(P.face + PI - out_yaw), cos(P.face + PI - out_yaw))
+		out_yaw_vel += (wv * wv * dv - 2.0 * wv * out_yaw_vel) * dt
+	else:
+		out_yaw_vel *= 1.0 - minf(1.0, dt * 6.0)
+	out_yaw += out_yaw_vel * dt
+	atualizar_rastro(dt)
+	var msg := ""
+	if drv.mode == "drive": msg = "E: sair do carro" if absf(S.speed) < 4.0 else ""
+	elif drv.mode == "walk" and near_car(): msg = "E: entrar no carro"
+	ui_aviso.text = msg
+
+# ================= rastro na grama =================
+func seg_add(p0: Vector2, p1: Vector2, raio: float, pes: float, volta: float) -> void:
+	rastro.append({a = Vector4(p0.x, p0.y, p1.x, p1.y), b = Vector4(raio, ttime, pes, volta)})
+	if rastro.size() > 80: rastro.pop_front()
+
+func pisada(raio: float, volta: float) -> void:
+	var p := Vector2(P.x, P.z)
+	seg_add(p, p, raio, 0.0, volta)
+
+func atualizar_rastro(dt: float) -> void:
+	var vivos: Array = []   # pedaços "agora" (não guardados): gnomo e carro onde estão
+	var pes: float = P.y - Terreno.h(P.x, P.z)
+	var aqui := Vector2(P.x, P.z)
+	if drv.mode == "walk":
+		rastro_t += dt
+		if rastro_t >= 0.09:
+			seg_add(rastro_p, aqui, 0.55, pes, 3.0)
+			rastro_p = aqui; rastro_t = 0.0
+		vivos.append({a = Vector4(rastro_p.x, rastro_p.y, aqui.x, aqui.y), b = Vector4(0.55, ttime, pes, 3.0)})
+	else:
+		rastro_p = aqui; rastro_t = 0.0
+	# carro: as duas trilhas das rodas (traseira até a dianteira de cada lado) e a barriga do carro
+	var c := cos(S.yaw); var s := sin(S.yaw)
+	var lado := func(lx: float, lz: float) -> Vector2: return Vector2(S.x + c * lx + s * lz, S.z - s * lx + c * lz)
+	var trilhas := [[lado.call(1.05, -1.25), lado.call(1.05, 1.25)], [lado.call(-1.05, -1.25), lado.call(-1.05, 1.25)]]
+	carro_t += dt
+	if absf(S.speed) > 0.3 and carro_t >= 0.12:
+		carro_t = 0.0
+		for tr in trilhas: seg_add(tr[0], tr[1], 0.36, 0.0, 2.6)
+	for tr in trilhas: vivos.append({a = Vector4(tr[0].x, tr[0].y, tr[1].x, tr[1].y), b = Vector4(0.36, ttime, 0.0, 2.6)})
+	var mid0: Vector2 = lado.call(0.0, -1.4); var mid1: Vector2 = lado.call(0.0, 1.6)
+	vivos.append({a = Vector4(mid0.x, mid0.y, mid1.x, mid1.y), b = Vector4(1.1, ttime, 0.12, 2.0)})
+	# junta: os mais novos primeiro, descarta os que já voltaram
+	var lista: Array = vivos.duplicate()
+	for i in range(rastro.size() - 1, -1, -1):
+		var r: Dictionary = rastro[i]
+		if ttime - r.b.y < r.b.w: lista.append(r)
+		if lista.size() >= 64: break
+	var A := PackedVector4Array(); var B := PackedVector4Array()
+	A.resize(64); B.resize(64)
+	var box := Vector4(1e9, 1e9, -1e9, -1e9)
+	for i in lista.size():
+		var r: Dictionary = lista[i]
+		A[i] = r.a; B[i] = r.b
+		var rr: float = r.b.x
+		box = Vector4(minf(box.x, minf(r.a.x, r.a.z) - rr), minf(box.y, minf(r.a.y, r.a.w) - rr), maxf(box.z, maxf(r.a.x, r.a.z) + rr), maxf(box.w, maxf(r.a.y, r.a.w) + rr))
+	for gr in grama:
+		var m: ShaderMaterial = gr.mat
+		m.set_shader_parameter("seg_a", A); m.set_shader_parameter("seg_b", B)
+		m.set_shader_parameter("seg_n", lista.size()); m.set_shader_parameter("seg_caixa", box)
+		m.set_shader_parameter("agora", ttime)
+
+# ================= câmera =================
+func view() -> void:
+	var t := Vector3(hero.global_position.x, shown + 1.25 + drv.zoom * 0.15, hero.global_position.z)
+	var dist: float = out_dist + drv.zoom
+	var dir := Vector3(sin(out_yaw) * cos(out_pitch), sin(out_pitch), cos(out_yaw) * cos(out_pitch))
+	# não deixa a câmera entrar no morro
+	var hit := dist
+	var d := 0.4
+	while d < dist:
+		var p := t + dir * d
+		if p.y < Terreno.h(p.x, p.z) + 0.35:
+			hit = d; break
+		d += 0.15
+	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, get_process_delta_time() * 2.2)
+	var pos := t + dir * minf(dist, cam_ds)
+	pos.y = maxf(pos.y, Terreno.h(pos.x, pos.z) + 0.35)
+	cam.global_position = pos
+	cam.look_at(t, Vector3.UP)
+	# a grama e o chão acompanham o gnomo
+	for gr in grama:
+		var s: float = gr.passo
+		(gr.mi as Node3D).global_position = Vector3(roundf(P.x / s) * s, 0.0, roundf(P.z / s) * s)
+	chao_mat.set_shader_parameter("centro", Vector3(P.x, 0, P.z))
+
+# ================= carro =================
 func car_circles(x: float, z: float, yaw: float) -> Array:
 	return [Vector2(x - sin(yaw) * 1.05, z - cos(yaw) * 1.05), Vector2(x + sin(yaw) * 1.05, z + cos(yaw) * 1.05)]
 
 func car_push(x: float, z: float) -> Vector2:
 	for c in car_circles(S.x, S.z, S.yaw):
-		var dx: float = x - c.x; var dz: float = z - c.y; var d := sqrt(dx * dx + dz * dz); var r := 1.05 + Rules.RAD
+		var dx: float = x - c.x; var dz: float = z - c.y; var d := sqrt(dx * dx + dz * dz); var r := 1.05 + RAIO
 		if d < r:
 			var f := r / maxf(d, 1e-3); x = c.x + dx * f; z = c.y + dz * f
 	return Vector2(x, z)
 
 func near_car() -> bool:
-	var pa := Rules.polar(P.x, P.z)
-	return Vector2(P.x - S.x, P.z - S.z).length() < 2.9 and P.ground and P.y < 1.0 and pa.x > Rules.rout(pa.y) + 0.3
+	return Vector2(P.x - S.x, P.z - S.z).length() < 2.9 and P.ground
 
 func seat_w() -> Vector3:
 	return chassis.to_global(Vector3(0, 0.5, -0.38))
 
 func exit_spot() -> Vector3:
 	var c := cos(S.yaw); var s := sin(S.yaw)
-	for l in [Vector2(1.95, -0.3), Vector2(-1.95, -0.3), Vector2(0, -3.1), Vector2(0, 3.1), Vector2(2.2, 1.4), Vector2(-2.2, 1.4)]:
-		var x: float = S.x + c * l.x + s * l.y; var z: float = S.z - s * l.x + c * l.y
-		var p := tree_push(x, z)
-		if Vector2(p.x - x, p.y - z).length() < 0.01 and Vector2(x, z).length() > Rules.rout(Rules.polar(x, z).y) + 0.8:
-			return Vector3(x, Rules.ground_y(x, z), z)
-	return Vector3(S.x + c * 1.95, Rules.ground_y(S.x, S.z), S.z - s * 1.95)
+	var l := Vector2(1.95, -0.3)
+	var x: float = S.x + c * l.x + s * l.y; var z: float = S.z - s * l.x + c * l.y
+	return Vector3(x, Terreno.h(x, z), z)
 
 func car_key() -> bool:
 	if drv.mode == "walk" and near_car():
@@ -447,11 +444,7 @@ func car_key() -> bool:
 		drv.mode = "exit"; drv.t = 0.0; S.on = false; S.crank = -0.6; drv.to = exit_spot(); drv.fy = S.yaw
 		play("Jump", 0.05, 0.85, 0.2)
 		return true
-	return drv.mode != "walk"
-
-func car_exit_now() -> void:
-	if drv.mode == "walk": return
-	drv.mode = "walk"; S.on = false; S.speed = 0.0; hero.scale = Vector3.ONE
+	return false
 
 func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 	var drive: bool = drv.mode == "drive"
@@ -467,29 +460,18 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 	S.speed = clampf(S.speed, -5.0, 14.0 if run else 10.0)
 	S.yaw_rate = S.speed * tan(S.steer) / 2.5
 	S.yaw += S.yaw_rate * dt
-	var nx: float = S.x + sin(S.yaw) * S.speed * dt; var nz: float = S.z + cos(S.yaw) * S.speed * dt; var hit := 0.0
-	for it in 2:
-		for c in car_circles(nx, nz, S.yaw):
-			var px: float = c.x; var pz: float = c.y
-			var pa := Rules.polar(c.x, c.y); var ro := Rules.rout(pa.y) + 1.1
-			if pa.x < ro: px = c.x / pa.x * ro; pz = c.y / pa.x * ro
-			if pa.x > 118: px = c.x / pa.x * 118; pz = c.y / pa.x * 118
-			for t in trees_near(px, pz):
-				var rr: float = t.r - Rules.RAD + 1.05; var dx: float = px - t.x; var dz: float = pz - t.z; var d := sqrt(dx * dx + dz * dz)
-				if d < rr:
-					var f := rr / maxf(d, 1e-3); px = t.x + dx * f; pz = t.z + dz * f
-			if Vector2(px - c.x, pz - c.y).length() > 1e-4:
-				nx += px - c.x; nz += pz - c.y; hit = maxf(hit, absf(S.speed))
-	if hit > 0.5:
-		S.pv += signf(S.speed) * minf(hit, 10.0) * 0.05; S.hv += minf(hit, 10.0) * 0.03; S.speed *= -0.25
+	var nx: float = S.x + sin(S.yaw) * S.speed * dt; var nz: float = S.z + cos(S.yaw) * S.speed * dt
+	var lim := Vector2(nx, nz).limit_length(Terreno.LIMITE)
+	if lim.distance_to(Vector2(nx, nz)) > 1e-4: S.speed *= -0.25
+	nx = lim.x; nz = lim.y
 	S.p = clampf(S.p, -0.12, 0.12); S.r = clampf(S.r, -0.12, 0.12); S.h = clampf(S.h, -0.08, 0.08)
 	S.pv = clampf(S.pv, -2.0, 2.0); S.rv = clampf(S.rv, -2.0, 2.0); S.hv = clampf(S.hv, -1.5, 1.5)
 	S.dist += Vector2(nx - S.x, nz - S.z).length() * (signf(S.speed) if S.speed != 0.0 else 1.0)
 	S.x = nx; S.z = nz
-	var acc_raw := 0.0 if hit > 0.5 else clampf((S.speed - v0) / maxf(dt, 1e-3), -14.0, 14.0)
+	var acc_raw := clampf((S.speed - v0) / maxf(dt, 1e-3), -14.0, 14.0)
 	S.acc_f += (acc_raw - S.acc_f) * minf(1.0, dt * 8.0)
 	var acc: float = S.acc_f; var lat := clampf(S.speed * S.yaw_rate, -12.0, 12.0)
-	# molas da suspensão: empina ao acelerar, mergulha ao frear, inclina para fora na curva
+	# molas: empina ao acelerar, mergulha ao frear, inclina para fora na curva
 	var K := 70.0; var Cd := 5.5
 	S.pv += (K * (clampf(-acc * 0.008, -0.07, 0.07) - S.p) - Cd * S.pv) * dt; S.p += S.pv * dt
 	S.rv += (K * (clampf(lat * 0.012, -0.09, 0.09) - S.r) - Cd * S.rv) * dt; S.r += S.rv * dt
@@ -497,7 +479,7 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 	if absf(S.speed) > 0.3:
 		bump = (sin(S.dist * 6.3) * sin(S.dist * 2.7 + 1.0) * 0.5 + sin(S.dist * 11.7) * 0.25) * minf(1.0, absf(S.speed) / 6.0)
 	S.hv += (90.0 * (bump * 0.025 - S.h) - 7.0 * S.hv) * dt; S.h += S.hv * dt
-	# motor: partida forte, trepida em marcha lenta; ao desligar, uns soluços e para
+	# motor: partida forte, trepida parado; ao desligar, uns soluços
 	var target := (0.55 + 0.25 * minf(1.0, absf(iy))) if S.on else 0.0
 	if S.crank > 0: S.crank -= dt; S.engine += (1.6 - S.engine) * minf(1.0, dt * 14.0)
 	elif S.crank < 0: S.crank = minf(0.0, S.crank + dt); S.engine += (0.9 * (-S.crank / 0.6) - S.engine) * minf(1.0, dt * 10.0)
@@ -506,8 +488,9 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 	# terreno: altura e inclinação pelas quatro rodas
 	var c := cos(S.yaw); var s := sin(S.yaw)
 	var fl := gy(1.05, 1.25, c, s); var fr := gy(-1.05, 1.25, c, s); var bl := gy(1.05, -1.25, c, s); var br := gy(-1.05, -1.25, c, s)
-	S.pit += (atan2((bl + br) - (fl + fr), 5.0) - S.pit) * minf(1.0, dt * 8.0)
-	S.rol += (atan2((fl + bl) - (fr + br), 4.2) - S.rol) * minf(1.0, dt * 8.0)
+	var k := minf(1.0, dt * 8.0) if dt > 0 else 1.0
+	S.pit += (atan2((bl + br) - (fl + fr), 5.0) - S.pit) * k
+	S.rol += (atan2((fl + bl) - (fr + br), 4.2) - S.rol) * k
 	car.position = Vector3(S.x, (fl + fr + bl + br) / 4.0, S.z)
 	car.rotation = Vector3(S.pit, S.yaw, S.rol)
 	chassis.position = Vector3(0, S.h + e * (0.011 * sin(tt * 63.0) + 0.006 * sin(tt * 97.0 + 1.0)), 0)
@@ -517,9 +500,8 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 		w.steer.rotation.y = S.steer if w.front else 0.0
 	steer_spin.rotation.z += (-S.steer * 2.6 - steer_spin.rotation.z) * minf(1.0, dt * 12.0)
 	var lit: bool = S.on or S.crank != 0.0
-	var ge: float = car_glow.get_shader_parameter("emission_energy")
-	car_glow.set_shader_parameter("emission_energy", ge + ((4.0 if lit else 0.2) - ge) * minf(1.0, dt * 4.0))
-	car_light.light_energy = 6.0 * (0.25 + night_k) / PI if lit else 0.0
+	car_glow.emission_energy_multiplier += ((4.0 if lit else 0.2) - car_glow.emission_energy_multiplier) * minf(1.0, dt * 4.0)
+	car_light.light_energy = 0.6 if lit else 0.0
 	# fumaça do escapamento
 	S.puff_t -= dt
 	if e > 0.05 and S.puff_t <= 0:
@@ -534,13 +516,13 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 			p.m.visible = false
 			continue
 		p.t += dt; p.m.global_position += p.v * dt; p.v *= 1.0 - dt * 1.2; p.v.y += dt * 0.3
-		var k: float = p.t / 1.6
-		p.m.scale = Vector3.ONE * (0.08 + 0.32 * sqrt(k))
-		p.mat.albedo_color.a = 0.55 * (1.0 - k) * minf(1.0, p.t * 8.0)
+		var kk: float = p.t / 1.6
+		p.m.scale = Vector3.ONE * (0.08 + 0.32 * sqrt(kk))
+		p.mat.albedo_color.a = 0.55 * (1.0 - kk) * minf(1.0, p.t * 8.0)
 	return {acc = acc, lat = lat}
 
 func gy(lx: float, lz: float, c: float, s: float) -> float:
-	return Rules.ground_y(S.x + c * lx + s * lz, S.z - s * lx + c * lz)
+	return Terreno.h(S.x + c * lx + s * lz, S.z - s * lx + c * lz)
 
 func arms_off() -> void:
 	for A in arms:
@@ -553,16 +535,14 @@ func seg(m: MeshInstance3D, a: Vector3, b: Vector3, r: float) -> void:
 	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized(); var z := x.cross(y)
 	m.global_transform = Transform3D(Basis(x * r, y * L, z * r), a + d * 0.5)
 
-func car_gnome(dt: float, f: Dictionary) -> void:
+func car_gnome(dt: float, _f: Dictionary) -> void:
 	# o gnomo senta no banco, segura o volante e balança com o carro
 	var q := chassis.global_basis.orthonormalized()
 	hero.global_transform = Transform3D(q, seat_w())
 	drv.blend += ((1.0 if drv.mode == "drive" else 0.0) - drv.blend) * minf(1.0, dt * 8.0)
 	var k: float = drv.blend
-	if k <= 0.01:
+	if k <= 0.01 or skel == null or bone_body < 0:
 		return
-	lean.body_extra = Vector3(k * clampf(S.p * 1.2, -0.15, 0.15), k * clampf(S.steer * 0.35, -0.22, 0.22), k * clampf(S.r * 1.6 + S.steer * 0.12, -0.22, 0.22))
-	lean.hat_extra = Vector3(k * (S.pv * 0.05 + clampf(-f.acc * 0.012, -0.15, 0.15)), 0, k * (-f.lat * 0.012 - S.rv * 0.04))
 	var body_g := skel.global_transform * skel.get_bone_global_pose(bone_body)
 	var side_v := q * Vector3(1, 0, 0); var dn := q * Vector3(0, -1, 0)
 	for i in 2:
@@ -578,253 +558,3 @@ func car_gnome(dt: float, f: Dictionary) -> void:
 		A.el.global_transform = Transform3D(Basis().scaled(Vector3.ONE * r), el)
 		seg(A.fo, el, gr, r)
 		A.tip.global_transform = Transform3D(Basis().scaled(Vector3.ONE * r), gr)
-
-# ================= quadro a quadro =================
-func _process(delta: float) -> void:
-	var dt := minf(0.05, delta)
-	if not paused:
-		step(dt)
-	view()
-
-func step(dt: float) -> void:
-	last_dt = dt
-	hour = fmod(hour + dt / 25.0 * (40.0 if Input.is_action_pressed("time_fast") else 1.0), 24.0)
-	var ix := Input.get_axis("move_left", "move_right")
-	var iy := Input.get_axis("move_back", "move_forward")
-	ix = signf(ix); iy = signf(iy)
-	var f := car_physics(dt, ix, iy)
-	var in_car: bool = drv.mode != "walk"
-	if in_car: ix = 0.0; iy = 0.0; jump_q = false
-	var len_ := sqrt(ix * ix + iy * iy)
-	var run := Input.is_action_pressed("run")
-	if len_ > 0.0:
-		ix /= len_; iy /= len_
-		var s := sin(view_yaw); var c := cos(view_yaw)
-		var vx := c * ix - s * iy; var vz := -s * ix - c * iy; var sp := (5.2 if run else 3.2) * dt
-		if not try_move(P.x + vx * sp, P.z + vz * sp):
-			try_move(P.x + vx * sp, P.z); try_move(P.x, P.z + vz * sp)
-		P.face = Rules.turn(P.face, atan2(vx, vz), minf(1.0, dt * 14.0))
-	if jump_q and P.ground:
-		P.vy = VJ; P.ground = false; play("Jump", 0.05, 0.9, 0.32); land_t = 0.0
-	jump_q = false
-	var g := floor_at(P.x, P.z, P.y)
-	if P.ground and P.y - g <= Rules.STEP:
-		P.y = g
-	else:
-		P.ground = false; P.vy -= G * dt
-		var ny: float = P.y + P.vy * dt
-		if P.vy > 0:
-			for fh in heights(P.x, P.z):
-				if fh.s != null and P.y + Rules.TALL <= fh.u and ny + Rules.TALL > fh.u:
-					P.vy = 0.0; ny = P.y
-		if P.vy <= 0 and ny <= g:
-			P.y = g; P.vy = 0.0; P.ground = true; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
-		else:
-			P.y = ny
-	land_t -= dt
-	if not in_car and P.ground and (land_t <= 0 or len_ > 0):
-		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
-	lean.body_extra = Vector3.ZERO; lean.hat_extra = Vector3.ZERO
-	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y
-	hero.global_transform = Transform3D(Basis(Vector3.UP, P.face), Vector3(P.x, shown, P.z))
-	drv.zoom += ((2.6 if in_car else 0.0) - drv.zoom) * minf(1.0, dt * 1.5)
-	if drv.mode == "enter" or drv.mode == "exit":
-		drv.t += dt
-		var T := 0.72 if drv.mode == "enter" else 0.66
-		var u := minf(1.0, drv.t / T); var e3 := u * u * (3.0 - 2.0 * u)
-		var a: Vector3 = drv.from if drv.mode == "enter" else seat_w()
-		var b: Vector3 = seat_w() if drv.mode == "enter" else drv.to
-		var pos := a.lerp(b, e3); pos.y += sin(PI * u) * 1.25
-		var ya: float = drv.fy if drv.mode == "enter" else S.yaw
-		var yb: float = S.yaw
-		if drv.mode == "exit":
-			var side: float = (drv.to - Vector3(S.x, 0, S.z)).dot(Vector3(cos(S.yaw), 0, -sin(S.yaw)))
-			yb = S.yaw + PI / 2.0 * (1.0 if side > 0 else -1.0)
-		var yaw := Rules.turn(ya, yb, e3)
-		var sq := (1.0 - 0.5 * u) if u < 0.12 else ((1.0 - (u - 0.9) * 1.2) if u > 0.9 else 1.0 + 0.06 * sin(PI * u))
-		hero.global_transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))), pos)
-		P.x = pos.x; P.z = pos.z; P.face = yaw
-		if u >= 1.0:
-			if drv.mode == "enter":
-				drv.mode = "drive"; S.hv -= 0.9; S.rv += 0.25; S.on = true; S.crank = 0.5; play("Idle", 0.15)
-			else:
-				drv.mode = "walk"; P.x = drv.to.x; P.z = drv.to.z; P.y = drv.to.y; P.vy = 0.0; P.ground = true; P.face = yaw
-				shown = P.y; S.hv += 0.5; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
-				hero.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(P.x, P.y, P.z))
-	if drv.mode != "drive":
-		arms_off(); drv.blend = 0.0
-	else:
-		car_gnome(dt, f)
-		P.x = hero.global_position.x; P.z = hero.global_position.z; P.y = Rules.ground_y(P.x, P.z); P.ground = true; P.face = S.yaw; shown = hero.global_position.y
-	# câmera em terceira pessoa atrás do gnomo, dentro e fora de casa
-	ttime += dt
-	var follow: bool = len_ > 0 or (drv.mode == "drive" and absf(S.speed) > 0.6)
-	if follow and ttime - last_look > 1.2:
-		var wv := 2.2 if drv.mode == "drive" else 1.6
-		var dv := atan2(sin(P.face + PI - out_yaw), cos(P.face + PI - out_yaw))
-		out_yaw_vel += (wv * wv * dv - 2.0 * wv * out_yaw_vel) * dt
-	else:
-		out_yaw_vel *= 1.0 - minf(1.0, dt * 6.0)
-	out_yaw += out_yaw_vel * dt
-	door_vel += ((door_tgt if door_open else 0.0) - door_ang) * 60.0 * dt - door_vel * 9.0 * dt
-	door_ang += door_vel * dt
-	door.rotation.y = door_base + door_ang
-	wind += dt
-	var near := near_door()
-	var msg := ""
-	if near: msg = "E: fechar a porta" if door_open else "E: abrir a porta"
-	elif drv.mode == "drive": msg = "E: sair do carro" if absf(S.speed) < 4.0 else ""
-	elif drv.mode == "walk" and near_car(): msg = "E: entrar no carro"
-	ui.set_prompt(msg)
-
-# ---------- câmera ----------
-func cam_hit(t: Vector3, dir: Vector3, max_d: float) -> float:
-	var t_in := Vector2(t.x, t.z).length() < Rules.RW - 0.2
-	var d := 0.35
-	while d < max_d:
-		var p := t + dir * d
-		var r := Vector2(p.x, p.z).length()
-		var pa := Rules.polar(p.x, p.z).y
-		var vao := door_open and absf(Rules.ang_diff(pa, Rules.DA)) < Rules.DHALF - 2.5 and p.y > 0.05 and p.y < 2.2  # vão da porta aberta
-		if r < Rules.RW - 0.3:  # oco do tronco: só o piso de cima bloqueia
-			if t.y < Rules.LV - 0.2 and p.y > Rules.LV - 0.45 and p.y < Rules.HW + 0.3: return d
-			if t.y >= Rules.LV - 0.2 and p.y < Rules.LV + 0.25: return d
-		elif not vao and p.y < Rules.HW + (0.3 if t_in else 1.0) and r < Rules.rout(pa) + 0.35: return d
-		for c in trees_near(p.x, p.z):
-			if p.y < c.top and Vector2(p.x - c.x, p.z - c.z).length() < c.r - Rules.RAD + 0.3: return d
-		d += 0.1
-	return max_d
-
-func view() -> void:
-	var vs := get_viewport().get_visible_rect().size
-	var w := vs.x; var h := vs.y
-	var span := maxf(14.5, 18.5 * h / w) / 2.0
-	var hp := hero.global_position
-	var t := Vector3(hp.x, shown + 1.25 + drv.zoom * 0.15, hp.z)
-	view_yaw = out_yaw
-	var pit := out_pitch
-	var fov := 58.0
-	var dist: float = out_dist + drv.zoom
-	var dir := Vector3(sin(view_yaw) * cos(pit), sin(pit), cos(view_yaw) * cos(pit))
-	var hit := maxf(0.7, cam_hit(t, dir, dist) - 0.3)
-	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, last_dt * 2.2)
-	dist = minf(dist, cam_ds)
-	var dh := Vector2(dir.x, dir.z).length()
-	if dh == 0.0: dh = 1.0
-	RenderingServer.global_shader_parameter_set("tree_plane", Vector4(-dir.x / dh, 0, -dir.z / dh, 3016.0))
-	RenderingServer.global_shader_parameter_set("wind_time", wind)
-	cam.fov = fov
-	cam.global_position = t + dir * dist
-	cam.look_at(t, Vector3.UP)
-	var DH := 22.0
-	cam.near = 0.08
-	cam.far = 900.0
-	env.fog_depth_begin = 70.0
-	env.fog_depth_end = 320.0
-	sky_mat.set_shader_parameter("mode", 1.0)
-	sky_mat.set_shader_parameter("yaw", view_yaw)
-	sky_mat.set_shader_parameter("aspect", w / h)
-	sky_mat.set_shader_parameter("span", span)
-	sky_mat.set_shader_parameter("hor", (DH * sin(pit) - (t.y + 0.3) * cos(pit)) / span)
-	sky_mat.set_shader_parameter("tan_h", tan(fov / 2.0 * Rules.D))
-	sky_mat.set_shader_parameter("pix", 2.0 / h)
-	sky_mat.set_shader_parameter("time", ttime)
-	# profundidade de campo: nítido na altura do gnomo
-	var focus := (hp + Vector3(0, 0.8, 0) - cam.global_position).dot(-dir)
-	var ca: CameraAttributesPractical = cam.attributes
-	var s0 := 9.0; var s1 := 38.0
-	ca.dof_blur_far_distance = focus + s0; ca.dof_blur_far_transition = s1
-	ca.dof_blur_near_distance = maxf(0.1, focus - s0); ca.dof_blur_near_transition = minf(s1, maxf(0.1, focus - s0))
-	update_grass(focus, 16.0, 1.0)
-	day_night()
-	sun.directional_shadow_max_distance = 70.0
-	# raios de sol: névoa volumétrica bem fraca só lá fora, de dia (o sol atravessa as copas e forma feixes)
-	var day := Rules.sm(-0.02, 0.14, SUN_DIR.y)
-	env.volumetric_fog_density = 0.0035 * day
-	env.volumetric_fog_enabled = env.volumetric_fog_density > 0.0001
-	ui.set_night(night_k)
-
-# ---------- grama: perto do foco usa tufos densos; longe, tufos leves e menos tufos ----------
-func setup_grass() -> void:
-	var by_key := {}
-	for n in grass.get_children():
-		var key := String(n.name).trim_suffix("_P").trim_suffix("_L")
-		if not by_key.has(key): by_key[key] = {near_n = false, c = n.get_meta("center"), n = n.get_meta("count"), cnt = -1}
-		if String(n.name).ends_with("_P"): by_key[key].p = n
-		else: by_key[key].l = n
-	chunks = by_key.values()
-
-func update_grass(focus: float, near_range: float, e: float) -> void:
-	var fwd := -cam.global_basis.z
-	var cp := cam.global_position
-	for c in chunks:
-		var z: float = (c.c - cp).dot(fwd)
-		var dd := absf(z - focus)
-		c.near_n = dd < near_range + 1.5 if c.near_n else dd < near_range
-		var cnt: int = c.n
-		if e > 0.5: cnt = ceili(c.n * clampf(45.0 / maxf(z, 1.0), 0.25, 1.0))
-		if c.p.visible != c.near_n:
-			c.p.visible = c.near_n; c.l.visible = not c.near_n
-		if cnt != c.cnt:
-			c.cnt = cnt
-			c.p.multimesh.visible_instance_count = cnt; c.l.multimesh.visible_instance_count = cnt
-
-# ---------- dia e noite: 1 hora do jogo = 25 s ----------
-func setup_tod() -> void:
-	var rows := [
-		[-1.0, "#040816", "#121c3c", "#000000", "#121a2a", "#000000", 0.0, "#5a6c9a", "#24242c", 0.5, [0.2, 0.24, 0.38], "#232c48", "#0e1322"],
-		[-0.3, "#050a1e", "#17234a", "#000000", "#16202e", "#000000", 0.0, "#5b6f9e", "#2a2a30", 0.55, [0.22, 0.26, 0.4], "#2a3350", "#121829"],
-		[-0.1, "#1a2350", "#4a4070", "#6a3050", "#363a4e", "#000000", 0.0, "#8a87b0", "#3a3434", 0.7, [0.45, 0.42, 0.6], "#6a5a80", "#2e2a48"],
-		[-0.02, "#3a4a8a", "#f08a5a", "#ff7a40", "#7e6c52", "#ff8a4a", 0.9, "#ffb08a", "#4a3a2a", 0.9, [0.8, 0.62, 0.62], "#ffa070", "#6a4a6a"],
-		[0.1, "#5a8ad0", "#ffc890", "#ffb060", "#a8a46c", "#ffc07a", 2.4, "#ffd8b0", "#6a5838", 1.1, [1.0, 0.86, 0.76], "#fff0d0", "#b09090"],
-		[0.32, "#4a96e2", "#cee8f8", "#ffecaa", "#9fb874", "#fff1d6", 3.3, "#dcecff", "#6f6038", 1.35, [1.0, 1.0, 1.0], "#ffffff", "#c4d0e2"],
-		[1.0, "#3f8ee0", "#c8e6fa", "#ffecaa", "#9fb874", "#fff4e0", 3.4, "#dcecff", "#6f6038", 1.4, [1.0, 1.0, 1.0], "#ffffff", "#c8d4e6"]]
-	for r in rows:
-		var o := []
-		for v in r:
-			if v is String: o.append(Color.html(v).srgb_to_linear())
-			elif v is Array: o.append(Vector3(v[0], v[1], v[2]))
-			else: o.append(v)
-		TOD.append(o)
-
-func _lerp_v(a, b, f: float):
-	if a is Color: return (a as Color).lerp(b, f)
-	if a is Vector3: return (a as Vector3).lerp(b, f)
-	return lerpf(a, b, f)
-
-func day_night() -> void:
-	var th := (hour - 6.0) / 12.0 * PI
-	var H := Vector3(sin(SUN_AZ), 0, cos(SUN_AZ))
-	var E := Vector3.UP.cross(H).normalized()
-	var Up := Vector3.UP * sin(62 * Rules.D) + H * cos(62 * Rules.D)
-	SUN_DIR = (E * cos(th) + Up * sin(th)).normalized()
-	MOON_DIR = -SUN_DIR; MOON_DIR.y += 0.08; MOON_DIR = MOON_DIR.normalized()
-	var sY := SUN_DIR.y
-	var k := 0
-	while k < TOD.size() - 2 and TOD[k + 1][0] < sY: k += 1
-	var A: Array = TOD[k]; var B: Array = TOD[k + 1]
-	var f := clampf((sY - A[0]) / (B[0] - A[0]), 0.0, 1.0); var f2 := f * f * (3.0 - 2.0 * f)
-	var L := func(i): return _lerp_v(A[i], B[i], f2)
-	var col := func(i) -> Vector3: var c: Color = L.call(i); return Vector3(c.r, c.g, c.b)
-	sky_mat.set_shader_parameter("zen", col.call(1)); sky_mat.set_shader_parameter("hor_c", col.call(2))
-	sky_mat.set_shader_parameter("glow", col.call(3)); sky_mat.set_shader_parameter("fogc", col.call(4))
-	sky_mat.set_shader_parameter("mtn", L.call(10)); sky_mat.set_shader_parameter("c_lit", col.call(11)); sky_mat.set_shader_parameter("c_dark", col.call(12))
-	env.fog_light_color = (L.call(4) as Color).linear_to_srgb()
-	night_k = 1.0 - clampf((sY + 0.12) / 0.14, 0.0, 1.0)
-	sky_mat.set_shader_parameter("night", night_k)
-	sky_mat.set_shader_parameter("sun_d", SUN_DIR); sky_mat.set_shader_parameter("moon_d", MOON_DIR)
-	sky_mat.set_shader_parameter("hemi_sky", col.call(7)); sky_mat.set_shader_parameter("hemi_ground", col.call(8))
-	env.ambient_light_energy = L.call(9) / PI
-	if sY > -0.04:
-		LIGHT_DIR = SUN_DIR; sun.light_color = (L.call(5) as Color).linear_to_srgb(); sun.light_energy = L.call(6) * Rules.sm(-0.04, 0.03, sY) / PI
-	else:
-		LIGHT_DIR = MOON_DIR; sun.light_color = Color("#a9bdff"); sun.light_energy = 0.85 * Rules.sm(-0.04, -0.16, sY) / PI
-	if LIGHT_DIR.y < 0.12:
-		LIGHT_DIR.y = 0.12; LIGHT_DIR = LIGHT_DIR.normalized()
-	sun.global_basis = Basis.looking_at(-LIGHT_DIR, Vector3.UP if absf(LIGHT_DIR.y) < 0.99 else Vector3.FORWARD)
-	var en := (14.0 + 10.0 * night_k) / PI
-	for l in path_lights: l.light_energy = en
-	for l in win_lights: l.light_energy = float(l.get_meta("base", 1.0)) * (1.0 - night_k)
-	var hh := floori(hour); var mm := floori((hour - hh) * 6.0) * 10
-	var ic := "☀" if sY > 0.12 else ("🌅" if sY > -0.06 else "🌙")
-	ui.set_clock("%s %02d:%02d  ·  Esc pausa" % [ic, hh, mm])

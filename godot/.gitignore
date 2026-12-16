@@ -1,8 +1,0 @@
-# Godot 4
-.godot/
-/android/
-*.tmp
-# dados brutos do exportador (versão compactada fica em tools/data/world.bin.gz)
-tools/data/world.bin
-# builds
-/build/

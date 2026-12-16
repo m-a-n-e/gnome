@@ -2,23 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://u1tufkveb273"
-path="res://.godot/imported/gnomo_Image_0.jpg-61c1fae1e39d6570abaa138d4d83c156.ctex"
+uid="uid://c60r3k0m8ipc4"
+path.s3tc="res://.godot/imported/gnomo_Image_0.jpg-61c1fae1e39d6570abaa138d4d83c156.s3tc.ctex"
 metadata={
-"vram_texture": false
-}
-generator_parameters={
-"md5": "a497831c833039a64cc9e6b4f1d4ef90"
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/gnome/gnomo_Image_0.jpg"
-dest_files=["res://.godot/imported/gnomo_Image_0.jpg-61c1fae1e39d6570abaa138d4d83c156.ctex"]
+dest_files=["res://.godot/imported/gnomo_Image_0.jpg-61c1fae1e39d6570abaa138d4d83c156.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
@@ -43,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
