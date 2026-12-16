@@ -81,14 +81,20 @@ func material_for(o: Dictionary) -> ShaderMaterial:
 	var md: Dictionary = o.mat
 	var kind: String = md.kind
 	var p := {"rough": float(md.roughness)}
+	if float(md.get("bump", 0.0)) > 0.0: p["bump"] = float(md.bump)
 	if not md.vcol:
 		p["tint"] = hexc(md.color)
 	if md.emissive and md.emissive != "#000000" and float(md.emissiveIntensity) > 0.0:
 		p["emission_color"] = hexc(md.emissive)
 		p["emission_energy"] = float(md.emissiveIntensity)
 		if md.glowV: p["glow_from_vcol"] = true
+	# vidro antes de tudo (os vidros dos postes também têm plano de recorte)
+	if md.transparent and int(o.geo.get("colorSize", 3)) != 4 and float(md.opacity) < 1.0:
+		var gp := {"tint": hexc(md.color), "alpha": float(md.opacity), "rough": float(md.roughness)}
+		if p.has("emission_color"): gp["emission_color"] = p.emission_color; gp["emission_energy"] = p.emission_energy
+		return shader_mat("res://shaders/glass.gdshader", gp)
 	match kind:
-		"trunk": return shader_mat("res://shaders/trunk.gdshader")
+		"trunk": return shader_mat("res://shaders/vcol.gdshader", p)
 		"cutclip": return shader_mat("res://shaders/vcol.gdshader", p)  # parede, porta e janelas: sem corte
 		"tree": return shader_mat("res://shaders/tree.gdshader")
 		"treeclip": return shader_mat("res://shaders/tree_clip.gdshader", p)
@@ -222,7 +228,9 @@ func build_world() -> void:
 		for v in lamps:
 			if pos.distance_to(Vector3(v[0], v[1], v[2])) < 0.01: is_pool = true
 		if is_pool: continue
-		var l := OmniLight3D.new(); l.name = "Luz%d" % li; li += 1
+		var l := OmniLight3D.new(); l.name = ("Janela%d" if str(L.get("name", "")) == "LuzJanela" else "Luz%d") % li; li += 1
+		l.shadow_enabled = true  # a luz não atravessa a parede do tronco
+		if str(L.get("name", "")) == "LuzJanela": l.set_meta("base", float(L.intensity) / PI)
 		l.position = pos; l.light_color = Color.html(L.color); l.light_energy = float(L.intensity) / PI
 		l.omni_range = float(L.distance); l.omni_attenuation = float(L.decay)
 		put(g_lights, l)
@@ -233,6 +241,7 @@ func build_world() -> void:
 		l.position = Vector3(v[0], v[1], v[2]); l.light_color = Color.html("#ffa552"); l.light_energy = 14.0 / PI
 		l.omni_range = 20.0; l.omni_attenuation = 1.5
 		l.distance_fade_enabled = true; l.distance_fade_begin = 40.0; l.distance_fade_length = 8.0
+		l.shadow_enabled = Vector2(v[0], v[2]).length() < 32.0  # os perto da casa não iluminam através da parede
 		put(g_pl, l)
 	# carro com rig
 	put(wroot, build_car())
@@ -252,6 +261,7 @@ func build_car() -> Node3D:
 		var role: String = o.role
 		if role == "body": chassis.add_child(node(o, "Carroceria"))
 		elif role == "glow": chassis.add_child(node(o, "Lanternas"))
+		elif role == "glass": chassis.add_child(node(o, "Vidros"))
 		elif role == "column": chassis.add_child(node(o, "Coluna"))
 		elif role == "steer":
 			var s := node(o, "Giro"); steer_g.add_child(s)
@@ -262,7 +272,7 @@ func build_car() -> Node3D:
 			var pos: Vector3 = [Vector3(1.05, 0.5, 1.25), Vector3(-1.05, 0.5, 1.25), Vector3(1.05, 0.5, -1.25), Vector3(-1.05, 0.5, -1.25)][k]
 			var w := Node3D.new(); w.name = "Roda%d" % k; w.position = pos; car.add_child(w)
 			w.add_child(node(o, "Giro"))
-	var lt := OmniLight3D.new(); lt.name = "Farol"; lt.position = Vector3(0, 1.1, 2.6); lt.light_color = Color.html("#ffb766"); lt.light_energy = 0.0
+	var lt := OmniLight3D.new(); lt.name = "Farol"; lt.position = Vector3(0, 1.1, 2.6); lt.light_color = Color.html("#ffb766"); lt.light_energy = 0.0; lt.shadow_enabled = true
 	lt.omni_range = 14.0; lt.omni_attenuation = 1.4; chassis.add_child(lt)
 	return car
 

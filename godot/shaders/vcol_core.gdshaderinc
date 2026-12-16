@@ -7,6 +7,7 @@ uniform vec4 emission_color : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy = 0.0;
 uniform bool glow_from_vcol = false;
 uniform float alpha = 1.0;
+uniform float bump = 0.0;
 varying vec3 v_world;
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -19,6 +20,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5;
+	if (bump > 0.0) NORMAL = bm_normal(NORMAL, VERTEX, v_world, bump);
 	EMISSION = emission_color.rgb * emission_energy * (glow_from_vcol ? COLOR.rgb : vec3(1.0));
 #ifdef FADE
 	ALPHA = alpha;

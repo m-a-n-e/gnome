@@ -71,6 +71,39 @@ func run() -> void:
 			if i in [40, 70, 110]:
 				main.view(); await shot("saindo%d" % k); k += 1
 		sim(3.0); await shot("fora_porta")
+	elif sc == "porta2":
+		main.hour = 10.0
+		var walk := func(ang: float, r: float, n: int) -> void:
+			var p := Rules.at(ang, r, 0)
+			for i in n:
+				var d := Vector2(p.x - main.P.x, p.z - main.P.z)
+				if d.length() < 0.2: break
+				d = d.normalized() * 3.2 / 60.0
+				if not main.try_move(main.P.x + d.x, main.P.z + d.y):
+					main.try_move(main.P.x + d.x, main.P.z); main.try_move(main.P.x, main.P.z + d.y)
+				main.P.face = atan2(d.x, d.y); main.step(1.0 / 60.0)
+		var rep := func(tag: String) -> void:
+			var pa := Rules.polar(main.P.x, main.P.z)
+			print("%s: ang %.1f r %.2f aberta %s alvo %.2f ang_porta %.2f" % [tag, Rules.ang_diff(pa.y, Rules.DA), pa.x, main.door_open, main.door_tgt, main.door_ang])
+		# 1) de dentro: abre para fora e sai
+		place(Rules.DA, 3.5); sim(0.5); main.toggle_door(true); sim(1.2); rep.call("abriu de dentro")
+		main.out_yaw = (Rules.DA + 180.0) * Rules.D + 0.4; main.out_pitch = 0.25; main.out_dist = 6.0; main.last_look = main.ttime; sim(0.2); await shot("porta_fora_aberta")
+		walk.call(Rules.DA, 9.0, 300); rep.call("saiu")
+		main.out_yaw = Rules.DA * Rules.D + 0.35; main.out_pitch = 0.2; main.out_dist = 6.0; main.last_look = main.ttime; sim(0.3); await shot("porta_fora_vista")
+		walk.call(Rules.DA, 7.2, 200); main.out_yaw = Rules.DA * Rules.D - 0.7; main.out_pitch = 0.12; main.out_dist = 4.0; main.last_look = main.ttime; sim(0.3); await shot("porta_fora_perto")
+		# 2) fecha lá fora, abre de fora (para dentro) e entra
+		main.toggle_door(true); sim(1.2); rep.call("fechou"); main.toggle_door(true); sim(1.2); rep.call("abriu de fora")
+		main.out_yaw = (Rules.DA) * Rules.D + 0.3; main.out_pitch = 0.3; main.out_dist = 5.0; main.last_look = main.ttime; sim(0.2); await shot("porta_dentro_aberta")
+		walk.call(Rules.DA, 2.5, 300); rep.call("entrou")
+		main.out_yaw = (Rules.DA + 180.0) * Rules.D - 0.35; main.out_pitch = 0.25; main.out_dist = 5.0; main.last_look = main.ttime; sim(0.3); await shot("porta_dentro_vista")
+		# 3) encostar na parede por dentro e por fora com a porta aberta: não pode ir parar na porta
+		walk.call(Rules.DA + 70.0, 5.3, 400); rep.call("parede dentro")
+		walk.call(Rules.DA + 110.0, 5.3, 200); rep.call("parede dentro 2")
+		# 4) parar no arco e fechar/abrir
+		walk.call(Rules.DA, 4.0, 300); walk.call(Rules.DA, 5.6, 200); rep.call("no arco"); main.toggle_door(true); sim(1.0); rep.call("fechou no arco")
+		main.toggle_door(true); sim(1.0); rep.call("abriu no arco")
+		walk.call(Rules.DA, 9.0, 300); walk.call(Rules.DA + 40.0, 9.0, 300); walk.call(Rules.DA + 40.0, 7.0, 200); rep.call("parede fora")
+		main.toggle_door(true)
 	elif sc == "stairs":
 		place(60, 1.8); sim(1.0)
 		for i in 160:

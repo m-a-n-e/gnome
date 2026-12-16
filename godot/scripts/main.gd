@@ -32,7 +32,10 @@ var tree_list: Array = []
 var door: Node3D
 var door_w := 2.0
 var door_base := 0.0
-var OPEN := 1.75
+var OPEN := 1.75      # para dentro
+var OPEN_OUT := -1.5  # para fora
+var door_tgt := 1.75
+const DOOR_R := Rules.RW - 0.2  # plano da folha
 var door_open := false
 var door_ang := 0.0
 var door_vel := 0.0
@@ -79,6 +82,7 @@ var drv := {mode = "walk", t = 0.0, from = Vector3.ZERO, to = Vector3.ZERO, fy =
 var puffs: Array = []
 var arms: Array = []
 var path_lights: Array = []
+var win_lights: Array = []  # luz do dia entrando pelas janelas
 
 func _ready() -> void:
 	randomize()
@@ -105,12 +109,14 @@ func _ready() -> void:
 	for t in data.trees:
 		add_tree_collider(t[0], t[1], t[2], t[3], t[4])
 	door = world.get_node("Casa/Porta")
-	door_w = door.get_meta("doorW"); door_base = door.get_meta("doorBase"); OPEN = door.get_meta("OPEN")
+	door_w = door.get_meta("doorW"); door_base = door.get_meta("doorBase"); OPEN = door.get_meta("OPEN"); OPEN_OUT = -signf(OPEN) * 1.4; door_tgt = OPEN
 	setup_surfaces()
 	setup_grass()
 	setup_car()
 	setup_tod()
 	path_lights = world.get_node("Luzes/PostesDoCaminho").get_children()
+	for l in world.get_node("Luzes").get_children():
+		if l.name.begins_with("Janela"): win_lights.append(l)
 	reset_hero()
 	out_yaw = P.face + PI; view_yaw = out_yaw  # câmera em terceira pessoa atrás do gnomo
 	ui.play_pressed.connect(resume)
@@ -294,12 +300,15 @@ func try_move(nx: float, nz: float) -> bool:
 	r = maxf(0.001, minf(75.0, r))
 	var wi := Rules.RW - 0.55; var wo := Rules.rout(a) + Rules.RAD
 	if r > wi and r < wo:
-		var pass_: bool = door_ang / OPEN > 0.8 and P.y < 1.0
-		if pass_ and in_door_ang(a, r):
-			pass
-		elif pass_ and r0 > wi - 0.02 and r0 < wo + 0.02:
-			var lim := (Rules.DHALF * Rules.D * Rules.RW - Rules.RAD - 0.05) / r / Rules.D
-			a = Rules.DA + clampf(Rules.ang_diff(a, Rules.DA), -lim, lim)
+		var a0 := Rules.polar(P.x, P.z).y
+		var in_tun := r0 > wi - 0.05 and r0 < wo + 0.05 and in_door_ang(a0, maxf(r0, 0.5))
+		if in_door_ang(a, r) or in_tun:
+			# vão da porta: as laterais seguram; a folha fechada barra no plano dela
+			if not in_door_ang(a, r):
+				var lim := (Rules.DHALF * Rules.D * Rules.RW - Rules.RAD - 0.05) / r / Rules.D
+				a = Rules.DA + clampf(Rules.ang_diff(a, Rules.DA), -lim, lim)
+			if not door_pass():
+				r = minf(r, DOOR_R - Rules.RAD) if r0 < DOOR_R else maxf(r, DOOR_R + Rules.RAD)
 		else:
 			r = wi if r0 <= (wi + wo) / 2.0 else wo
 	nx = r * sin(a * Rules.D); nz = r * cos(a * Rules.D)
@@ -333,9 +342,20 @@ func near_door() -> bool:
 func toggle_door(force: bool) -> bool:
 	if not force and not near_door(): return false
 	var pa := Rules.polar(P.x, P.z)
-	if door_open and pa.x > Rules.RW - 0.9 and pa.x < Rules.rout(pa.y) + 0.15 and absf(Rules.ang_diff(pa.y, Rules.DA)) < Rules.DHALF + 2: return false
-	door_open = not door_open
+	if not door_open:
+		# empurra: de dentro abre para fora, de fora abre para dentro
+		door_tgt = OPEN_OUT if pa.x < DOOR_R else OPEN
+		door_open = true
+		return true
+	# fechar sempre pode; se o gnomo estiver em cima do plano da folha, fica do lado de onde veio
+	door_open = false
+	if in_door_ang(pa.y, pa.x) and absf(pa.x - DOOR_R) < Rules.RAD:
+		var nr := DOOR_R - Rules.RAD if pa.x < DOOR_R else DOOR_R + Rules.RAD
+		P.x = nr * sin(pa.y * Rules.D); P.z = nr * cos(pa.y * Rules.D)
 	return true
+
+func door_pass() -> bool:
+	return door_open and absf(door_ang) > 0.8 * absf(door_tgt)
 
 func click_door() -> void:
 	# raio do centro da tela contra a caixa da porta
@@ -498,7 +518,7 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 	steer_spin.rotation.z += (-S.steer * 2.6 - steer_spin.rotation.z) * minf(1.0, dt * 12.0)
 	var lit: bool = S.on or S.crank != 0.0
 	var ge: float = car_glow.get_shader_parameter("emission_energy")
-	car_glow.set_shader_parameter("emission_energy", ge + ((1.6 if lit else 0.2) - ge) * minf(1.0, dt * 4.0))
+	car_glow.set_shader_parameter("emission_energy", ge + ((4.0 if lit else 0.2) - ge) * minf(1.0, dt * 4.0))
 	car_light.light_energy = 6.0 * (0.25 + night_k) / PI if lit else 0.0
 	# fumaça do escapamento
 	S.puff_t -= dt
@@ -646,7 +666,7 @@ func step(dt: float) -> void:
 	else:
 		out_yaw_vel *= 1.0 - minf(1.0, dt * 6.0)
 	out_yaw += out_yaw_vel * dt
-	door_vel += ((OPEN if door_open else 0.0) - door_ang) * 60.0 * dt - door_vel * 9.0 * dt
+	door_vel += ((door_tgt if door_open else 0.0) - door_ang) * 60.0 * dt - door_vel * 9.0 * dt
 	door_ang += door_vel * dt
 	door.rotation.y = door_base + door_ang
 	wind += dt
@@ -804,6 +824,7 @@ func day_night() -> void:
 	sun.global_basis = Basis.looking_at(-LIGHT_DIR, Vector3.UP if absf(LIGHT_DIR.y) < 0.99 else Vector3.FORWARD)
 	var en := (14.0 + 10.0 * night_k) / PI
 	for l in path_lights: l.light_energy = en
+	for l in win_lights: l.light_energy = float(l.get_meta("base", 1.0)) * (1.0 - night_k)
 	var hh := floori(hour); var mm := floori((hour - hh) * 6.0) * 10
 	var ic := "☀" if sY > 0.12 else ("🌅" if sY > -0.06 else "🌙")
 	ui.set_clock("%s %02d:%02d  ·  Esc pausa" % [ic, hh, mm])
