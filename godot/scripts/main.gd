@@ -24,6 +24,8 @@ var ui_hora: Label
 # ---------- dia e noite (céu procedural) ----------
 const HORA_SEG := 40.0   # segundos reais por hora do jogo (um dia = 16 min)
 var hora := 9.0
+var dia := 0          # conta os dias; uma noite em cada 7 tem aurora boreal
+const NOITE_AURORA := 0   # qual noite da semana tem aurora (0 = a primeira)
 var ceu_mat: ShaderMaterial
 var env: Environment
 var lua: DirectionalLight3D
@@ -278,7 +280,8 @@ func _process(delta: float) -> void:
 
 func step(dt: float) -> void:
 	ttime += dt
-	hora = fmod(hora + dt / HORA_SEG * (40.0 if Input.is_key_pressed(KEY_T) else 1.0), 24.0)
+	hora += dt / HORA_SEG * (40.0 if Input.is_key_pressed(KEY_T) else 1.0)
+	if hora >= 24.0: hora -= 24.0; dia += 1
 	ciclo()
 	var ix := signf(Input.get_axis("move_left", "move_right"))
 	var iy := signf(Input.get_axis("move_back", "move_forward"))
@@ -390,6 +393,11 @@ func ciclo() -> void:
 	ceu_mat.set_shader_parameter("poente", poe)
 	ceu_mat.set_shader_parameter("giro_estrelas", hora / 24.0 * TAU)
 	ceu_mat.set_shader_parameter("tempo", ttime)
+	# a noite pertence ao dia em que começou (antes do meio-dia ainda é a noite de ontem)
+	var noite_n := dia if hora >= 12.0 else dia - 1
+	var tem_aurora := posmod(noite_n, 7) == NOITE_AURORA
+	ceu_mat.set_shader_parameter("aurora", 1.0 if tem_aurora else 0.0)
+	ceu_mat.set_shader_parameter("cobertura_noite", 0.0 if tem_aurora else 0.44)
 	# sol
 	var e_sol := smoothstep(-0.03, 0.12, alt)
 	sun.visible = e_sol > 0.001
@@ -403,7 +411,7 @@ func ciclo() -> void:
 		lua.look_at(lua.global_position - lu, Vector3.UP)
 		lua.light_energy = 0.12 * e_lua
 	# aurora: luz verde-água/violeta que pulsa devagar
-	var an := smoothstep(0.75, 1.0, noite_k)
+	var an := smoothstep(0.75, 1.0, noite_k) * (1.0 if tem_aurora else 0.0)
 	luz_aurora.visible = an > 0.001
 	if luz_aurora.visible:
 		var tt := ttime * 0.12
@@ -418,7 +426,7 @@ func ciclo() -> void:
 	env.adjustment_saturation = lerpf(1.08, 1.25, poe) * lerpf(1.0, 1.1, noite_k)
 	env.tonemap_exposure = lerpf(1.05, 1.15, poe) * lerpf(1.0, 1.12, noite_k)
 	var hh24 := int(hora); var mm := int((hora - hh24) * 60.0)
-	if ui_hora: ui_hora.text = "%02d:%02d  %s" % [hh24, mm, "noite" if noite_k > 0.5 else ("amanhecer" if hora < 9.0 and poe > 0.05 else ("entardecer" if hora > 15.0 and poe > 0.05 else "dia"))]
+	if ui_hora: ui_hora.text = "dia %d  %02d:%02d  %s" % [dia + 1, hh24, mm, ("noite de aurora" if tem_aurora else "noite") if noite_k > 0.5 else ("amanhecer" if hora < 9.0 and poe > 0.05 else ("entardecer" if hora > 15.0 and poe > 0.05 else "dia"))]
 
 # ================= rastro na grama =================
 func seg_add(p0: Vector2, p1: Vector2, raio: float, pes: float, volta: float) -> void:

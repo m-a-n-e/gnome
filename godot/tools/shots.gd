@@ -49,12 +49,12 @@ func _init() -> void:
 			for i in 14: await process_frame
 			await shot("hora_%04.1f" % h)
 	elif sc == "ceu2":
-		for v in [[9.0, 4.71, -0.35], [12.5, PI, 0.1], [17.6, 1.57, 0.02], [23.5, PI, -0.45], [1.5, PI, -0.2], [5.9, 4.71, -0.1]]:
-			main.hora = v[0]; main.step(0.001)
+		for v in [[23.5, PI, -0.45, 0], [1.5, PI, -0.2, 0], [23.5, PI, -0.45, 1], [1.5, 4.0, -0.3, 1]]:
+			main.hora = v[0]; main.dia = v[3]; main.step(0.001)
 			main.out_yaw = v[1]; main.out_pitch = v[2]; main.out_dist = 5.0; main.cam_ds = 5.0
 			main.view()
 			for i in 14: await process_frame
-			await shot("ceu_%04.1f" % v[0])
+			await shot("ceu_%d_%04.1f" % [v[3], v[0]])
 	elif sc == "dirige":
 		walk_to(main.S.x - 2.5, main.S.z, 4.0); main.car_key(); sim(1.0)
 		print("modo ", main.drv.mode)

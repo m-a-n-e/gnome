@@ -13,7 +13,8 @@ uniform vec3 cor_sol : source_color = vec3(1.0, 0.95, 0.85);
 uniform float noite = 0.0;       // 0 dia, 1 noite
 uniform float poente = 0.0;      // 0..1 quanto do céu está alaranjado
 uniform float aurora = 1.0;      // força da aurora (à noite)
-uniform float cobertura = 0.46;  // quantidade de nuvens
+uniform float cobertura = 0.46;
+uniform float cobertura_noite = 0.42;  // quantidade de nuvens
 uniform float giro_estrelas = 0.0;
 uniform float tempo = 0.0;       // segundos, para o vento das nuvens e a aurora
 
@@ -60,7 +61,7 @@ float dens(vec2 p) {
 	float forma = fbm(p * 0.22 - w * 0.4 + 11.0, 3);   // onde há grupos de nuvens
 	float base = fbm(p * 1.3 + w, 6);                   // o "couve-flor" de cada nuvem
 	float c = base * 0.62 + forma * 0.62;
-	float cob = mix(cobertura, cobertura * 0.5, noite);   // à noite o céu abre: estrelas e aurora
+	float cob = mix(cobertura, cobertura_noite, noite);   // noite de aurora: céu limpo; noite comum: nuvens
 	return clamp((c - (1.02 - cob)) * 5.0, 0.0, 1.0);
 }
 vec4 nuvens(vec3 d) {
@@ -112,11 +113,15 @@ float ruido_tri(vec2 p, float spd, float t) {
 	}
 	return clamp(1.0 / pow(rz * 29.0, 1.3), 0.0, 0.55);
 }
-// degradê: verde-água embaixo, ciano, violeta e magenta no alto
+// degradê: barra rosa embaixo (como nas fotos), verde-água, ciano, violeta e bastante rosa no alto
 vec3 au_degrade(float x) {
-	vec3 c0 = vec3(0.05, 0.95, 0.65); vec3 c1 = vec3(0.15, 0.85, 1.0); vec3 c2 = vec3(0.55, 0.35, 1.0); vec3 c3 = vec3(0.95, 0.30, 0.95);
+	vec3 rosa = vec3(1.0, 0.30, 0.62); vec3 verde = vec3(0.05, 0.95, 0.65); vec3 ciano = vec3(0.2, 0.8, 1.0);
+	vec3 violeta = vec3(0.62, 0.35, 1.0); vec3 rosa_alto = vec3(1.0, 0.35, 0.78);
 	x = clamp(x, 0.0, 1.0);
-	return x < 0.33 ? mix(c0, c1, x / 0.33) : (x < 0.66 ? mix(c1, c2, (x - 0.33) / 0.33) : mix(c2, c3, (x - 0.66) / 0.34));
+	if (x < 0.08) return mix(rosa, verde, smoothstep(0.0, 0.08, x));
+	if (x < 0.32) return mix(verde, ciano, (x - 0.08) / 0.24);
+	if (x < 0.55) return mix(ciano, violeta, (x - 0.32) / 0.23);
+	return mix(violeta, rosa_alto, smoothstep(0.55, 0.8, x));
 }
 vec3 aurora_cor_n(vec3 d, int passos) {
 	if (d.y < -0.1) return vec3(0.0);
@@ -146,13 +151,13 @@ vec3 estrelas(vec3 d) {
 	float c = cos(giro_estrelas); float s = sin(giro_estrelas);
 	vec3 q = vec3(c * d.x - s * d.y, s * d.x + c * d.y, d.z);   // gira em torno do eixo norte-sul
 	vec3 r = vec3(0.0);
-	for (int k = 0; k < 2; k++) {
-		float esc = k == 0 ? 300.0 : 620.0;
+	for (int k = 0; k < 3; k++) {
+		float esc = k == 0 ? 300.0 : (k == 1 ? 620.0 : 1100.0);
 		vec3 p = q * esc; vec3 cel = floor(p);
 		float h = h13(cel + float(k) * 19.0);
-		if (h > (k == 0 ? 0.993 : 0.985)) {
+		if (h > (k == 0 ? 0.986 : (k == 1 ? 0.968 : 0.94))) {
 			vec3 f = fract(p) - 0.5 - (h33(cel) - 0.5) * 0.5;
-			float b = pow(fract(h * 731.7), 4.0) * (k == 0 ? 3.5 : 1.2);
+			float b = pow(fract(h * 731.7), 3.0) * (k == 0 ? 3.5 : (k == 1 ? 1.4 : 0.6));
 			float pisca = 0.6 + 0.4 * sin(tempo * (1.2 + 3.0 * fract(h * 97.3)) + h * 60.0);
 			vec3 cor = mix(vec3(0.7, 0.8, 1.0), vec3(1.0, 0.9, 0.75), fract(h * 53.1));
 			r += cor * smoothstep(0.42, 0.0, length(f)) * b * pisca;
@@ -160,7 +165,7 @@ vec3 estrelas(vec3 d) {
 	}
 	// faixa leitosa (Via Láctea) bem suave
 	float vl = exp(-pow(q.y * 3.2 + 0.4 * sin(q.x * 3.0), 2.0)) * fbm(q.xz * 6.0, 4);
-	r += vec3(0.08, 0.09, 0.13) * vl * vl * 2.0;
+	r += vec3(0.09, 0.09, 0.15) * vl * vl * 2.6;
 	return r;
 }
 vec3 disco_sol(vec3 d) {
@@ -212,7 +217,10 @@ void sky() {
 		vec4 nv = nuvens(d);
 		float an = smoothstep(0.75, 1.0, noite);   // só quando já está bem escuro
 		vec3 au = an > 0.001 && aurora > 0.0 ? aurora_cor(d) * an * aurora : vec3(0.0);
-		COLOR = au * (1.0 - nv.a) + nv.rgb * nv.a;
+		// licença poética: neste mundo a aurora fica mais perto do chão que as nuvens; passa na frente delas
+		// e ilumina a parte de baixo delas com a sua cor
+		vec3 nv_cor = nv.rgb + au * 0.45;
+		COLOR = nv_cor * nv.a + au;
 		ALPHA = nv.a;
 	} else {
 		vec3 c = atmosfera(d);
