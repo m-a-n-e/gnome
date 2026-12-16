@@ -1,6 +1,6 @@
 // Grama: cada instância é uma folha. A posição vem da grade (INSTANCE_ID) em volta do nó,
 // que acompanha o gnomo; o sorteio de cada folha depende da célula no mundo, então nada "pula".
-// A folha se curva sem esticar (arco), balança com o vento e deita onde o gnomo ou o carro passam.
+// A folha se curva sem esticar (arco), balança com o vento e deita onde o gnomo passa.
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, specular_disabled;
 #include "res://shaders/terreno.gdshaderinc"
@@ -72,7 +72,7 @@ void vertex() {
 	B += wd * vento_forca * (0.08 + 0.55 * raj * raj) + vec2(-wd.y, wd.x) * 0.05 * sin(TIME * 3.1 + r1 * 40.0);
 	B += wd * 0.04 * sin(TIME * 7.0 + r1 * 25.0 + dot(root, wd) * 3.0);
 
-	// rastro do gnomo e do carro
+	// rastro do gnomo
 	float deita = 0.0; vec2 pdir = face;
 	if (root.x > seg_caixa.x && root.y > seg_caixa.y && root.x < seg_caixa.z && root.y < seg_caixa.w) {
 		for (int i = 0; i < seg_n; i++) {

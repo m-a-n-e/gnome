@@ -30,7 +30,6 @@ func _init() -> void:
 		await shot("inicio")
 		main.out_pitch = 0.05; main.out_dist = 3.0; main.cam_ds = 3.0; await shot("rente")
 		main.out_pitch = 0.55; main.out_dist = 11.0; main.cam_ds = 11.0; await shot("alto")
-		main.out_yaw = 0.3; main.out_pitch = 0.12; main.out_dist = 7.0; main.cam_ds = 7.0; await shot("carro")
 	elif sc == "rastro":
 		walk_to(0.0, -6.0, 4.0)
 		main.out_yaw = 0.35; main.out_pitch = 0.42; main.out_dist = 3.6; main.cam_ds = 3.6; await shot("rastro0")
@@ -38,6 +37,11 @@ func _init() -> void:
 		main.jump_q = true; sim(0.25); await shot("pulo_ar")
 		sim(0.5); await shot("pulo_caiu")
 		sim(3.5); await shot("voltou")
+	elif sc == "arvore":
+		walk_to(3.0, -4.5, 4.0)
+		main.out_yaw = 2.4; main.out_pitch = 0.18; main.out_dist = 7.0; main.cam_ds = 7.0; await shot("arvore0")
+		main.out_yaw = 0.6; main.out_pitch = 0.35; main.out_dist = 11.0; main.cam_ds = 11.0; await shot("arvore1")
+		main.out_yaw = 2.4; main.out_pitch = 0.45; main.out_dist = 30.0; main.cam_ds = 30.0; await shot("arvore2")
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
@@ -55,11 +59,4 @@ func _init() -> void:
 			main.view()
 			for i in 14: await process_frame
 			await shot("ceu_%d_%04.1f" % [v[3], v[0]])
-	elif sc == "dirige":
-		walk_to(main.S.x - 2.5, main.S.z, 4.0); main.car_key(); sim(1.0)
-		print("modo ", main.drv.mode)
-		for i in 60:
-			Input.action_press("move_forward"); main.step(1.0 / 30.0)
-		Input.action_release("move_forward"); sim(0.6)
-		main.out_yaw = main.S.yaw + PI + 0.5; main.out_pitch = 0.4; main.cam_ds = 9.0; await shot("dirigindo")
 	quit()
