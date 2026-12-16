@@ -141,41 +141,112 @@ func montar_grama() -> void:
 		add_child(mi)
 		grama.append({mi = mi, mat = mat, passo = cfg.passo})
 
+# árvores do pacote "Gravel Rally tree pack", outono: folhosas que combinam entre si + arbustos
+const ARVORES := [
+	{nome = "Oak", peso = 5, tronco = 0.55},
+	{nome = "Beech", peso = 4, tronco = 0.45},
+	{nome = "Hornbeam", peso = 4, tronco = 0.35},
+	{nome = "Birch", peso = 3, tronco = 0.25},
+	{nome = "Plane", peso = 2, tronco = 0.5},
+	{nome = "Walnut", peso = 2, tronco = 0.5},
+	{nome = "Sapling", peso = 2, tronco = 0.18},
+]
+const ARBUSTOS := ["Bush", "Hazel", "Thicket"]
+const ESTACAO := "autumn"
+
+func modelo_arvore(pack: Node, nome: String, mats: Dictionary) -> Dictionary:
+	var mi: MeshInstance3D = pack.find_child("%s (%s)" % [nome, ESTACAO], true, false)
+	var mesh: Mesh = mi.mesh
+	var alt := mesh.get_aabb().end.y
+	var lista: Array = []
+	for i in mesh.get_surface_count():
+		var orig: BaseMaterial3D = mesh.surface_get_material(i)
+		var chave := "%s|%.1f" % [orig.resource_name, alt]
+		if not mats.has(chave):
+			var folha := orig.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/arvore_folhas.gdshader" if folha else "res://shaders/arvore_casca.gdshader")
+			m.set_shader_parameter("tex", orig.albedo_texture)
+			if orig.normal_enabled and orig.normal_texture:
+				m.set_shader_parameter("tex_normal", orig.normal_texture); m.set_shader_parameter("tem_normal", true)
+			m.set_shader_parameter("altura", alt)
+			m.set_shader_parameter("corte", orig.alpha_scissor_threshold)
+			mats[chave] = m
+		lista.append(mats[chave])
+	return {mesh = mesh, mats = lista, alt = alt}
+
 func montar_arvores() -> void:
-	# algumas árvores espalhadas pelo campo (3 modelos gerados, repetidos com giro e tamanho diferentes)
-	var modelos: Array = []
-	for sd in [3, 17, 42]: modelos.append(Arvore.criar(sd))
-	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/arvore_tronco.gdshader")
-	var mf := ShaderMaterial.new(); mf.shader = load("res://shaders/arvore_folhas.gdshader")
-	mf.set_shader_parameter("folhas", load("res://assets/arvores/folhas.png"))
+	var pack: Node = (load("res://assets/arvores/pacote_arvores.glb") as PackedScene).instantiate()
+	var mats := {}
+	var arv: Array = []; var pesos: Array = []
+	for a in ARVORES:
+		var md := modelo_arvore(pack, a.nome, mats); md.tronco = a.tronco
+		arv.append(md); pesos.append(a.peso)
+	var arb: Array = []
+	for n in ARBUSTOS: arb.append(modelo_arvore(pack, n, mats))
+	pack.free()
 	var rng := RandomNumberGenerator.new(); rng.seed = 2026
-	var pos: Array = [Vector2(7.0, -9.0)]   # uma pertinho do começo
-	var tent := 0
-	while pos.size() < 16 and tent < 500:
-		tent += 1
-		var a := rng.randf() * TAU; var r := rng.randf_range(14.0, 120.0)
-		var p := Vector2(cos(a), sin(a)) * r
-		var ok := true
-		for q in pos:
-			if (q as Vector2).distance_to(p) < 14.0: ok = false
-		if ok: pos.append(p)
-	var arv := Node3D.new(); arv.name = "Arvores"; add_child(arv)
-	for i in pos.size():
-		var p: Vector2 = pos[i]
-		var m: Dictionary = modelos[i % modelos.size()]
-		var esc := rng.randf_range(0.85, 1.2)
-		var n := Node3D.new(); n.name = "Arvore%d" % i
-		# assenta no ponto mais baixo em volta do tronco, para o pé não flutuar no morro
+	var raiz := Node3D.new(); raiz.name = "Floresta"; add_child(raiz)
+	var postas: Array = []   # [Vector2, raio] já ocupados
+	var livre := func(p: Vector2, r: float) -> bool:
+		if p.length() < 12.0: return false   # o começo fica aberto
+		for q in postas:
+			if (q[0] as Vector2).distance_to(p) < r + float(q[1]): return false
+		return true
+	var por := func(md: Dictionary, p: Vector2, esc: float, tronco: float) -> void:
+		var n := MeshInstance3D.new(); n.mesh = md.mesh
+		for i in md.mats.size(): n.set_surface_override_material(i, md.mats[i])
 		var hmin := Terreno.h(p.x, p.y)
-		for k in 6: hmin = minf(hmin, Terreno.h(p.x + cos(k * 1.05) * 0.5, p.y + sin(k * 1.05) * 0.5))
-		n.position = Vector3(p.x, hmin - 0.05, p.y)
-		n.rotation.y = rng.randf() * TAU; n.scale = Vector3.ONE * esc
-		for parte in [[m.tronco, mt], [m.folhas, mf]]:
-			var mi := MeshInstance3D.new(); mi.mesh = parte[0]; mi.material_override = parte[1]
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			n.add_child(mi)
-		arv.add_child(n)
-		troncos.append([p, 0.5 * esc])
+		for k in 6: hmin = minf(hmin, Terreno.h(p.x + cos(k * 1.05) * 0.6, p.y + sin(k * 1.05) * 0.6))
+		n.position = Vector3(p.x, hmin - 0.08, p.y); n.rotation.y = rng.randf() * TAU; n.scale = Vector3.ONE * esc
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		n.visibility_range_end = 260.0; n.visibility_range_end_margin = 30.0
+		n.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		raiz.add_child(n)
+		if tronco > 0.0: troncos.append([p, tronco * esc])
+	var sorteia := func() -> Dictionary:
+		var tot := 0
+		for w in pesos: tot += w
+		var x := rng.randi_range(1, tot)
+		for i in pesos.size():
+			x -= pesos[i]
+			if x <= 0: return arv[i]
+		return arv[0]
+	# bosques: grupos de árvores em volta de alguns centros, mais uma árvore perto do começo
+	por.call(arv[0], Vector2(9.0, -13.0), 1.0, arv[0].tronco); postas.append([Vector2(9.0, -13.0), 5.0])
+	var centros: Array = []
+	for i in 7:
+		var a := rng.randf() * TAU; var r := rng.randf_range(40.0, 170.0)
+		centros.append([Vector2(cos(a), sin(a)) * r, rng.randf_range(16.0, 34.0)])
+	for c in centros:
+		var cen: Vector2 = c[0]; var raio: float = c[1]
+		var n := int(raio * raio * 0.045)
+		for k in n * 3:
+			if n <= 0: break
+			var a := rng.randf() * TAU; var r := sqrt(rng.randf()) * raio
+			var p := cen + Vector2(cos(a), sin(a)) * r
+			var md: Dictionary = sorteia.call()
+			var esc := rng.randf_range(0.8, 1.25)
+			if livre.call(p, 3.2 * esc):
+				por.call(md, p, esc, md.tronco); postas.append([p, 3.2 * esc]); n -= 1
+	# árvores soltas pelo campo
+	for k in 260:
+		var a := rng.randf() * TAU; var r := rng.randf_range(18.0, 220.0)
+		var p := Vector2(cos(a), sin(a)) * r
+		if rng.randf() < 0.75 and livre.call(p, 9.0):
+			var md: Dictionary = sorteia.call(); var esc := rng.randf_range(0.85, 1.2)
+			por.call(md, p, esc, md.tronco); postas.append([p, 4.0 * esc])
+	# arbustos na beira dos bosques e alguns soltos
+	for k in 220:
+		var p: Vector2
+		if k < 160:
+			var c: Array = centros[k % centros.size()]
+			var a := rng.randf() * TAU
+			p = (c[0] as Vector2) + Vector2(cos(a), sin(a)) * (float(c[1]) + rng.randf_range(-3.0, 6.0))
+		else:
+			var a := rng.randf() * TAU; p = Vector2(cos(a), sin(a)) * rng.randf_range(15.0, 200.0)
+		if livre.call(p, 1.6):
+			por.call(arb[rng.randi() % arb.size()], p, rng.randf_range(0.8, 1.3), 0.0); postas.append([p, 1.6])
 
 func montar_gnomo() -> void:
 	hero = Node3D.new(); hero.name = "Gnomo"; add_child(hero)
@@ -241,14 +312,14 @@ func bate_tronco(p: Vector3) -> bool:
 	# a câmera não atravessa troncos (até a altura da forquilha)
 	for t in troncos:
 		var c: Vector2 = t[0]
-		if Vector2(p.x, p.z).distance_to(c) < float(t[1]) + 0.3 and p.y < Terreno.h(c.x, c.y) + 5.0 * float(t[1]) / 0.5:
+		if Vector2(p.x, p.z).distance_to(c) < float(t[1]) + 0.3 and p.y < Terreno.h(c.x, c.y) + 7.0:
 			return true
 	return false
 
 func tronco_empurra(p: Vector2) -> Vector2:
 	# o gnomo contorna os troncos
 	for t in troncos:
-		var c: Vector2 = t[0]; var r: float = t[1] + 0.4
+		var c: Vector2 = t[0]; var r: float = t[1] + 0.35
 		var d := p - c
 		if d.length() < r: p = c + d.normalized() * r
 	return p

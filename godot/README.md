@@ -4,7 +4,7 @@ Um campo de grama com morros suaves e o gnomo.
 
 - `scripts/main.gd`: monta tudo (céu, sol, chão, grama, gnomo, câmera) e cuida do jogo.
 - `scripts/terreno.gd` e `shaders/terreno.gdshaderinc`: a mesma função de altura dos morros (manter iguais).
-- `scripts/arvore.gd` e `shaders/arvore_*.gdshader`: árvores procedurais no estilo do tutorial "Making trees" do Godot (tronco com o pé enterrado e galhos, copa densa de cartões de folhinhas com normais para fora, cor de vértice vermelha = balanço no vento). Textura do cacho de folhas em `assets/arvores/folhas.png`.
+- Árvores: pacote "Gravel Rally tree pack" (`assets/arvores/pacote_arvores.glb`, versões de outono). `montar_arvores()` no `main.gd` escolhe os modelos (carvalho, faia, carpino, bétula, plátano, nogueira, muda e arbustos), monta bosques e árvores soltas, e troca os materiais pelos shaders `arvore_casca`/`arvore_folhas`, que balançam no vento como no tutorial "Making trees" do Godot.
 - `shaders/grama.gdshader`: folhas de grama por instância, vento e rastro (o gnomo deita a grama, que volta aos poucos).
 
 Controles: WASD anda, Shift corre, Espaço pula, T acelera o tempo, mouse gira a câmera (clique para prender), roda dá zoom, Esc solta o mouse.

@@ -38,10 +38,11 @@ func _init() -> void:
 		sim(0.5); await shot("pulo_caiu")
 		sim(3.5); await shot("voltou")
 	elif sc == "arvore":
-		walk_to(3.0, -4.5, 4.0)
-		main.out_yaw = 2.4; main.out_pitch = 0.18; main.out_dist = 7.0; main.cam_ds = 7.0; await shot("arvore0")
+		walk_to(4.0, -6.0, 4.0)
+		main.out_yaw = 2.6; main.out_pitch = 0.12; main.out_dist = 7.0; main.cam_ds = 7.0; await shot("arvore0")
 		main.out_yaw = 0.6; main.out_pitch = 0.35; main.out_dist = 11.0; main.cam_ds = 11.0; await shot("arvore1")
-		walk_to(5.2, -7.0, 4.0); main.out_yaw = 2.0; main.out_pitch = -0.05; main.out_dist = 3.5; main.cam_ds = 3.5; await shot("arvore2")
+		main.out_yaw = 3.6; main.out_pitch = 0.55; main.out_dist = 12.0; main.cam_ds = 12.0; await shot("arvore2")
+		main.out_yaw = 5.0; main.out_pitch = 0.05; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("arvore3")
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
