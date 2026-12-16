@@ -254,7 +254,11 @@ ys = [c[1] for c in cadeia]
 for i, v in enumerate(bv):
     y = P[v, 1]
     if y >= Y0 + 0.08:
-        Jn[i], Wn[i] = J[v], W[v]; continue
+        w = {}
+        for q, x in zip(J[v], W[v]):
+            if x > 0: q = BODY if q == BEARD else q; w[q] = w.get(q, 0) + x
+        for m, (q, x) in enumerate(sorted(w.items(), key=lambda e: -e[1])[:4]): Jn[i, m] = q; Wn[i, m] = x
+        continue
     # entre os ossos da corrente
     if y >= ys[1]: a, b, t = J1, J2, (ys[0] - y) / (ys[0] - ys[1])
     elif y >= ys[2]: a, b, t = J2, J3, (ys[1] - y) / (ys[1] - ys[2])
@@ -267,7 +271,7 @@ for i, v in enumerate(bv):
     if k > 0:
         w = {q: x * (1 - k) for q, x in w.items()}
         for q, x in zip(J[v], W[v]):
-            if x > 0: w[q] = w.get(q, 0) + x * k
+            if x > 0: q = BODY if q == BEARD else q; w[q] = w.get(q, 0) + x * k
     it = sorted(w.items(), key=lambda e: -e[1])[:4]
     s = sum(x for _, x in it)
     for m, (q, x) in enumerate(it): Jn[i, m] = q; Wn[i, m] = x / s
@@ -335,12 +339,22 @@ mk = kf * (vcor != 3)   # tudo o que foi alisado vira roupa (menos o preto do ci
 mk[(vcor == 2) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
 mk = mk[:, None]
 C2 = (C2 * (1 - mk) + verde * mk).astype(np.float32)
+# o corpo não segue mais o osso da barba: o peso que era dela passa para o corpo
+Jc = J.copy(); Wc = W.astype(np.float32).copy()
+for i in np.where((J == BEARD).any(1))[0]:
+    w = {}
+    for q, x in zip(J[i], W[i]):
+        if x > 0: q = BODY if q == BEARD else q; w[q] = w.get(q, 0) + x
+    it = sorted(w.items(), key=lambda e: -e[1])[:4]
+    Jc[i] = 0; Wc[i] = 0
+    for m, (q, x) in enumerate(it): Jc[i, m] = q; Wc[i, m] = x
+print('vértices do corpo soltos do osso da barba', int((J == BEARD).any(1).sum()))
 prim['attributes'] = {
     'POSITION': novo((P2 - Nmem * (kf * 0.025)[:, None]).astype(np.float32), 'VEC3', 5126, 34962, True),
     'NORMAL': novo(Nmem, 'VEC3', 5126, 34962),
     'TEXCOORD_0': novo(UV, 'VEC2', 5126, 34962),
-    'JOINTS_0': novo(J, 'VEC4', 5121, 34962),
-    'WEIGHTS_0': novo(W.astype(np.float32), 'VEC4', 5126, 34962),
+    'JOINTS_0': novo(Jc, 'VEC4', 5121, 34962),
+    'WEIGHTS_0': novo(Wc.astype(np.float32), 'VEC4', 5126, 34962),
     'COLOR_0': novo(C2, 'VEC4', 5126, 34962)}
 prim['indices'] = novo(I[~virado].reshape(-1, 1), 'SCALAR', 5125, 34963)
 # o material passa a usar só a cor dos vértices

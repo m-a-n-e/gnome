@@ -45,7 +45,8 @@ func _init() -> void:
 		main.out_yaw = 3.6; main.out_pitch = 0.55; main.out_dist = 12.0; main.cam_ds = 12.0; await shot("arvore2")
 		main.out_yaw = 5.0; main.out_pitch = 0.05; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("arvore3")
 		main.out_yaw = 2.6; main.out_pitch = 0.6; main.out_dist = 40.0; main.cam_ds = 40.0; await shot("arvore4")
-	elif sc == "barba":
+	elif sc == "barba" or sc == "barba_sem":
+		if sc == "barba_sem": main.hero.find_child("Barba", true, false).visible = false
 		var sk: Skeleton3D = main.hero.find_child("Skeleton3D", true, false)
 		var b1 := sk.find_bone("beard.1"); var b3 := sk.find_bone("beard.3")
 		var r0: Vector3 = sk.get_bone_global_rest(b3).origin - sk.get_bone_global_rest(b1).origin
