@@ -13,8 +13,8 @@ uniform vec3 cor_sol : source_color = vec3(1.0, 0.95, 0.85);
 uniform float noite = 0.0;       // 0 dia, 1 noite
 uniform float poente = 0.0;      // 0..1 quanto do céu está alaranjado
 uniform float aurora = 1.0;      // força da aurora (à noite)
-uniform float cobertura = 0.46;
-uniform float cobertura_noite = 0.42;  // quantidade de nuvens
+uniform float cobertura = 0.33;
+uniform float cobertura_noite = 0.36;  // quantidade de nuvens
 uniform float giro_estrelas = 0.0;
 uniform float tempo = 0.0;       // segundos, para o vento das nuvens e a aurora
 
@@ -55,33 +55,55 @@ vec3 atmosfera(vec3 d) {
 	return c;
 }
 
-// ---------- nuvens (camada a ~1,5 km, com volume e sombra própria) ----------
+// ---------- nuvens ----------
+// Duas camadas: cúmulos fofos (com volume, sombra própria e contorno iluminado) e cirros finos lá no alto.
+// A parte de sombra pega a cor do céu (azulada de dia, lilás no poente, azul-marinho à noite), nunca cinza.
 float dens(vec2 p) {
 	vec2 w = vec2(tempo * 0.010, tempo * 0.004);
-	float forma = fbm(p * 0.22 - w * 0.4 + 11.0, 3);   // onde há grupos de nuvens
-	float base = fbm(p * 1.3 + w, 6);                   // o "couve-flor" de cada nuvem
-	float c = base * 0.62 + forma * 0.62;
-	float cob = mix(cobertura, cobertura_noite, noite);   // noite de aurora: céu limpo; noite comum: nuvens
-	return clamp((c - (1.02 - cob)) * 5.0, 0.0, 1.0);
+	vec2 q = p + vec2(fbm(p * 0.35 + w * 0.5, 3), fbm(p * 0.35 + 5.2 - w * 0.5, 3)) * 1.1;   // dobra: formas orgânicas
+	float forma = fbm(q * 0.2 - w * 0.4 + 11.0, 3);   // onde há grupos de nuvens
+	float base = fbm(q * 1.25 + w, 6);                 // o "couve-flor" de cada nuvem
+	float c = base * 0.6 + forma * 0.65;
+	float cob = mix(cobertura, cobertura_noite, noite);
+	return clamp((c - (1.02 - cob)) * 6.0, 0.0, 1.0);
+}
+vec3 luz_ceu_topo() {   // cor do céu lá em cima: é a "luz ambiente" que pinta a sombra das nuvens
+	vec3 dia = vec3(0.42, 0.55, 0.80); vec3 poe = vec3(0.55, 0.42, 0.62); vec3 noi = vec3(0.035, 0.045, 0.10);
+	return mix(mix(dia, poe, poente), noi, noite);
 }
 vec4 nuvens(vec3 d) {
 	if (d.y < 0.01) return vec4(0.0);
-	vec2 p = d.xz / (d.y + 0.05) * 0.9;   // projeta na camada (achata perto do horizonte)
-	float den = dens(p);
-	if (den <= 0.001) return vec4(0.0);
-	// luz: quanto há de nuvem no caminho até o sol/lua
 	vec3 L = noite > 0.5 ? lua_dir : sol_dir;
-	vec2 ld = normalize(L.xz + 1e-4) * 0.09;
-	float s = 0.0;
-	for (int i = 1; i <= 5; i++) s += dens(p + ld * float(i));
-	float luz = exp(-s * 0.75) * (0.55 + 0.45 * smoothstep(0.0, 0.5, L.y + 0.15));
-	luz = mix(luz, 1.0, 0.18 * (1.0 - den));   // bordas finas deixam a luz passar
-	float borda = pow(max(dot(d, sol_dir), 0.0), 12.0) * (1.0 - den) * 2.5 * (1.0 - noite);   // contorno prateado
-	vec3 c_luz = mix(cor_sol * 1.3, vec3(1.35, 1.33, 1.3), 0.5 * (1.0 - poente));
-	vec3 c_somb = mix(vec3(0.40, 0.47, 0.62), vec3(0.38, 0.26, 0.36), poente);
-	vec3 col = mix(c_somb, c_luz, luz) + cor_sol * borda;
-	col = mix(col, vec3(0.028, 0.034, 0.05) + vec3(0.07, 0.08, 0.1) * luz, noite);  // à noite: cinza azulado, só a lua ilumina
-	float a = smoothstep(0.0, 0.3, den) * smoothstep(0.01, 0.1, d.y);
+	vec3 cor_luz = noite > 0.5 ? vec3(0.42, 0.50, 0.70) * smoothstep(-0.05, 0.25, lua_dir.y) : cor_sol * smoothstep(-0.1, 0.1, sol_dir.y);
+	vec3 amb = luz_ceu_topo();
+	// cirros (bem alto, finos e alongados)
+	vec2 pc = d.xz / (d.y + 0.08) * 0.45;
+	float ang = 0.6; pc = mat2(vec2(cos(ang), sin(ang)), vec2(-sin(ang), cos(ang))) * pc;
+	float ci = fbm(vec2(pc.x * 0.7, pc.y * 3.2) + vec2(tempo * 0.004, 0.0), 5);
+	ci = smoothstep(0.56, 0.8, ci) * smoothstep(0.35, 0.65, fbm(pc * 0.5 + 9.0, 2));
+	float a_ci = ci * mix(0.35, 0.22, noite) * smoothstep(0.03, 0.2, d.y);
+	vec3 c_ci = amb * 0.8 + cor_luz * mix(1.1, 0.6, noite) + cor_sol * pow(max(dot(d, sol_dir), 0.0), 8.0) * (1.0 - noite);
+	// cúmulos
+	vec2 p = d.xz / (d.y + 0.05) * 0.9;
+	float den = dens(p);
+	vec4 cu = vec4(0.0);
+	if (den > 0.001) {
+		vec2 ld = normalize(L.xz + 1e-4) * 0.08;
+		float s = 0.0;
+		for (int i = 1; i <= 5; i++) s += dens(p + ld * float(i));
+		float luz = exp(-s * 0.45);
+		float fino = 1.0 - smoothstep(0.0, 0.7, den);          // bordas finas: luz atravessa
+		luz = mix(luz, 1.0, fino * 0.35);
+		float contra = pow(max(dot(d, L), 0.0), 10.0) * fino;  // contorno brilhante olhando para o sol/lua
+		vec3 col = amb * mix(0.95, 1.7, noite) * (0.7 + 0.3 * den) + cor_luz * luz * mix(1.6, 1.0, noite) + cor_luz * contra * 2.2;
+		col = mix(col, vec3(1.0), 0.12 * luz * (1.0 - noite) * (1.0 - poente));   // topos bem brancos de dia
+		float a = smoothstep(0.0, 0.3, den) * smoothstep(0.01, 0.1, d.y) * mix(1.0, 0.82, noite);
+		cu = vec4(col, a);
+	}
+	// junta: cúmulos na frente dos cirros
+	vec3 col = mix(c_ci, cu.rgb, cu.a);
+	float a = cu.a + a_ci * (1.0 - cu.a);
+	col = a > 0.0 ? (cu.rgb * cu.a + c_ci * a_ci * (1.0 - cu.a)) / a : col;
 	// some aos poucos no horizonte, virando névoa
 	col = mix(col, atmosfera(vec3(d.x, 0.02, d.z)), smoothstep(0.18, 0.01, d.y) * 0.7);
 	return vec4(col, a);

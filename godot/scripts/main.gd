@@ -397,7 +397,7 @@ func ciclo() -> void:
 	var noite_n := dia if hora >= 12.0 else dia - 1
 	var tem_aurora := posmod(noite_n, 7) == NOITE_AURORA
 	ceu_mat.set_shader_parameter("aurora", 1.0 if tem_aurora else 0.0)
-	ceu_mat.set_shader_parameter("cobertura_noite", 0.0 if tem_aurora else 0.44)
+	ceu_mat.set_shader_parameter("cobertura_noite", 0.0 if tem_aurora else 0.36)
 	# sol
 	var e_sol := smoothstep(-0.03, 0.12, alt)
 	sun.visible = e_sol > 0.001
