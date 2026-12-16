@@ -218,7 +218,8 @@ folga = np.minimum(0.015, 0.003 * hop) - 0.004
 ib_ = np.where(inb & livre)[0]
 iy = np.clip(np.round((Pw[ib_, 1] - Y_0) / Y_S).astype(int), 0, ny_ - 1)
 jf = np.clip(np.round((phi[ib_] - F_0) / F_S).astype(int), 0, nf__ - 1)
-for it in range(40):
+it = 0; v = np.zeros(1)
+for it in range(0):   # a barriga fica redonda; quem se ajusta é a barba (abaixo)
     v = np.maximum(0, amostra_g(Rg, Pw[ib_, 1], phi[ib_]) - (rw[ib_] - folga[ib_]))
     if v.max() < 0.001: break
     Vg = np.zeros_like(Rg); np.maximum.at(Vg, (iy, jf), v)
@@ -300,6 +301,15 @@ for w_ in bviz:
     for i in bw[w_]:
         Pn[i] = pos[w_]; P2b[i] = P2b[i] + d_
 print('borda suavizada', len(bviz))
+# a barba pousa sobre a barriga redonda: onde a barriga passaria da frente da barba,
+# a frente é empurrada para fora (com transição suave), mantendo pelo menos 2,5 cm de espessura
+fb = np.arctan2(Pn[:, 0], Pn[:, 2]); rb = np.hypot(Pn[:, 0], Pn[:, 2])
+alvo = amostra_g(Rg, Pn[:, 1], fb) + np.minimum(0.025, 0.005 * hop[wb]) + 0.002
+kk = 0.008
+rmax = 0.5 * (rb + alvo + np.sqrt((rb - alvo) ** 2 + kk * kk))   # máximo suave
+rmax = np.where(livre[wb], rmax, rb)
+Pn[:, 0] *= rmax / rb; Pn[:, 2] *= rmax / rb
+print('barba empurrada para fora: máx', round(float((rmax - rb).max()), 3), 'm')
 # costas da barba: a mesma superfície no formato recuado, com a face virada, formando um volume fechado
 nb = len(bv)
 Pc = P2b + Nmem[bv] * 0.002
