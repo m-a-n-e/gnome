@@ -7,12 +7,18 @@ render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick
 
 uniform int grade = 430;            // folhas por lado
 uniform float passo = 0.065;        // distância entre folhas (m)
-uniform float altura = 0.15;        // altura média (m)
+uniform float altura = 0.3;        // altura média (m)
 uniform float largura = 0.022;      // largura da base (m)
-uniform bool anel_fora = false;
-uniform vec2 faixa = vec2(8.5, 13.0);
-uniform float brilho = 1.0;  // acerta o tom do anel de fora com o de perto  // onde um anel passa para o outro
-uniform float raio_fora = 13.0;     // até onde vai este anel
+uniform int anel = 0;               // 0 perto, 1 meio, 2 longe
+uniform vec3 centro = vec3(0.0);     // posição do gnomo (a densidade cai com a distância a partir dele)
+uniform float brilho = 1.0;
+// densidade contínua: D(d) = D0 * (R0/d)^P depois de R0; cada anel cobre um trecho e eles se cruzam suavemente
+const float R0 = 5.0;
+const float P = 2.06;
+const float R1 = 12.0;   // perto -> meio
+const float R2 = 32.0;   // meio -> longe
+const float RF = 80.0;   // fim da grama (dali em diante só o chão com cor de grama)
+const float CRUZA = 3.0;
 uniform vec4 cor_base : source_color = vec4(0.10, 0.25, 0.03, 1.0);
 uniform vec4 cor_meio : source_color = vec4(0.36, 0.62, 0.10, 1.0);
 uniform vec4 cor_ponta : source_color = vec4(0.80, 0.86, 0.26, 1.0);
@@ -21,8 +27,8 @@ uniform vec2 vento_dir = vec2(0.8, 0.6);
 uniform float vento_forca = 1.0;
 uniform float agora = 0.0;
 // rastro: segmentos (x0, z0, x1, z1) e (raio, instante, altura dos pés, tempo para voltar)
-uniform vec4 seg_a[64];
-uniform vec4 seg_b[64];
+uniform vec4 seg_a[128];
+uniform vec4 seg_b[128];
 uniform int seg_n = 0;
 uniform vec4 seg_caixa = vec4(0.0);  // (minx, minz, maxx, maxz) de todos os segmentos
 
@@ -37,14 +43,21 @@ void vertex() {
 	vec2 r2 = hash22(cell);
 	float r1 = hash12(cell + 71.3);
 	vec2 root = (cell + (r2 - 0.5) * 0.95) * passo;
-	float dist = length(root - NODE_POSITION_WORLD.xz);
-	// passagem entre os anéis: o de perto vai rareando e o de fora vai aparecendo, sem faixa dupla
-	float k = anel_fora ? smoothstep(faixa.x - 2.5, faixa.y - 2.5, dist) : smoothstep(faixa.x, faixa.y, dist);  // o de fora começa antes: sem faixa rala
-	float vis = anel_fora ? step(r1, k) : step(k, r1);
-	vis *= step(dist, raio_fora - r1 * 3.0);
+	float dist = length(root - centro.xz);
+	// quanto desta grade fica: densidade desejada / densidade da grade, com cruzamento entre anéis
+	float D0 = 1.0 / (0.065 * 0.065);
+	float Dd = D0 * pow(R0 / max(dist, R0), P);
+	float x1 = smoothstep(R1 - CRUZA, R1, dist);
+	float x2 = smoothstep(R2 - CRUZA, R2, dist);
+	float parte = anel == 0 ? 1.0 - x1 : (anel == 1 ? x1 * (1.0 - x2) : x2);
+	float keep = Dd / (1.0 / (passo * passo)) * parte;
+	float rk = hash12(cell + 13.7);
+	float vis = smoothstep(rk, rk + 0.12, keep);   // a folha cresce/encolhe em vez de surgir de repente
+	float alarga = clamp(sqrt(D0 / Dd), 1.0, 18.0);  // menos folhas, mais largas: a cobertura fica igual
 	float m = mancha(root);
-	float hgt = altura * (0.62 + 0.75 * r1) * (0.8 + 0.45 * m) * vis;
-	hgt *= 1.0 - smoothstep(raio_fora - 14.0, raio_fora - 1.0, dist) * (anel_fora ? 1.0 : 0.0);
+	float hgt = altura * (0.65 + 0.7 * r1) * (0.82 + 0.4 * m) * mix(0.35, 1.0, vis);
+	hgt *= 1.0 - smoothstep(RF - 18.0, RF, dist);
+	hgt *= step(0.001, vis);
 	float gy = terreno_h(root);
 
 	// direção da folha e inclinação natural
@@ -68,13 +81,15 @@ void vertex() {
 			vec2 dv = root - (a.xy + ab * u); float d = length(dv);
 			if (d > b.x) continue;
 			float age = agora - b.y;
-			float volta = 1.0 - smoothstep(0.25, b.w, age);
+			float volta = 1.0 - smoothstep(0.8, b.w, age);
+			volta = volta * volta * (3.0 - 2.0 * volta);  // volta devagar e suave
 			float toca = 1.0 - smoothstep(hgt * 0.5, hgt * 1.05, b.z);
-			float s = (1.0 - smoothstep(b.x * 0.3, b.x, d)) * volta * toca;
+			float s = (1.0 - smoothstep(b.x * 0.2, b.x, d)) * volta * toca;
 			if (s > deita) {
 				deita = s;
 				vec2 rad = d > 1e-4 ? dv / d : face;
-				pdir = l2 > 1e-4 ? normalize(rad * 0.75 + normalize(ab) * 0.65) : rad;
+				vec2 pd = l2 > 1e-4 ? rad * 0.75 + (ab / sqrt(l2)) * 0.65 : rad;
+				pdir = dot(pd, pd) > 1e-6 ? normalize(pd) : rad;  // nunca normalizar vetor zero (gera NaN = pontos piscando)
 			}
 		}
 	}
@@ -84,11 +99,12 @@ void vertex() {
 	float t = UV.y; float side = UV.x;
 	float ax = hgt * (1.0 - cos(ang * t)) / ang;
 	float ay = hgt * sin(ang * t) / ang;
-	float w = largura * (0.75 + 0.5 * r2.y) * pow(1.0 - t, 0.75) * step(0.001, hgt);
+	float w = largura * alarga * vis * (0.75 + 0.5 * r2.y) * pow(1.0 - t, 0.75) * step(0.001, hgt);
 	vec3 pos = vec3(root.x, gy, root.y) + vec3(across.x, 0.0, across.y) * side * w + vec3(bd.x, 0.0, bd.y) * ax + vec3(0.0, ay, 0.0);
 	VERTEX = pos;
 	vec3 tan = normalize(vec3(bd.x, 0.0, bd.y) * sin(ang * t) + vec3(0.0, cos(ang * t), 0.0));
-	vec3 nb = normalize(cross(vec3(across.x, 0.0, across.y), tan));
+	vec3 nb = cross(vec3(across.x, 0.0, across.y), tan);
+	nb = dot(nb, nb) > 1e-8 ? normalize(nb) : vec3(0.0, 1.0, 0.0);
 	if (nb.y < 0.0) nb = -nb;
 	v_n = normalize(mix(nb, vec3(0.0, 1.0, 0.0), 0.55));
 	NORMAL = v_n;
@@ -108,7 +124,7 @@ void fragment() {
 	ALBEDO = v_cor;
 	NORMAL = normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz);  // mesma luz dos dois lados da folha
 	ROUGHNESS = 0.6;
-	SPECULAR = 0.25;
+	SPECULAR = 0.12;
 	BACKLIGHT = v_cor * 0.55;
 	AO = mix(0.5, 1.0, v_t);
 	AO_LIGHT_AFFECT = 0.4;

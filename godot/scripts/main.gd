@@ -80,7 +80,7 @@ func montar_ambiente() -> void:
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.70, 0.83, 0.97); env.fog_depth_begin = 120.0; env.fog_depth_end = 470.0; env.fog_depth_curve = 1.3
 	env.fog_sky_affect = 0.0
-	env.glow_enabled = true; env.glow_intensity = 0.35; env.glow_bloom = 0.04
+	env.glow_enabled = true; env.glow_intensity = 0.25; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.6
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.12; env.adjustment_contrast = 1.04
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.name = "Sol"
@@ -102,9 +102,8 @@ func montar_chao() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
-func folha() -> ArrayMesh:
+func folha(ts: Array) -> ArrayMesh:
 	# uma folha: tiras que afinam até a ponta; UV = (lado, altura relativa)
-	var ts := [0.0, 0.22, 0.45, 0.66, 0.84]
 	var v := PackedVector3Array(); var uv := PackedVector2Array(); var idx := PackedInt32Array()
 	for t in ts:
 		for s in [-0.5, 0.5]:
@@ -121,15 +120,14 @@ func folha() -> ArrayMesh:
 	return m
 
 func montar_grama() -> void:
-	var mesh := folha()
-	# anel de perto (denso) e anel de fora (mais espaçado, folhas um pouco mais largas)
-	for cfg in [{grade = 420, passo = 0.066, largura = 0.024, dentro = false, fora = 13.6},
-				{grade = 430, passo = 0.17, largura = 0.05, dentro = true, fora = 36.0}]:
+	# três anéis em volta do gnomo; a densidade cai aos poucos e as folhas de longe ficam mais largas
+	for cfg in [{anel = 0, grade = 400, passo = 0.065, niveis = [0.0, 0.22, 0.45, 0.66, 0.84]},
+				{anel = 1, grade = 420, passo = 0.16, niveis = [0.0, 0.35, 0.68]},
+				{anel = 2, grade = 360, passo = 0.45, niveis = [0.0, 0.5]}]:
+		var mesh := folha(cfg.niveis)
 		var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/grama.gdshader")
 		mat.set_shader_parameter("grade", cfg.grade); mat.set_shader_parameter("passo", cfg.passo)
-		mat.set_shader_parameter("largura", cfg.largura)
-		mat.set_shader_parameter("anel_fora", cfg.dentro)
-		mat.set_shader_parameter("brilho", 1.1 if cfg.dentro else 1.0); mat.set_shader_parameter("raio_fora", cfg.fora)
+		mat.set_shader_parameter("anel", cfg.anel)
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
 		var n: int = cfg.grade * cfg.grade
 		mm.instance_count = n
@@ -138,7 +136,7 @@ func montar_grama() -> void:
 		buf.resize(n * 12); mm.buffer = buf
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-60, -40, -60), Vector3(120, 80, 120))
+		mi.custom_aabb = AABB(Vector3(-100, -40, -100), Vector3(200, 80, 200))
 		add_child(mi)
 		grama.append({mi = mi, mat = mat, passo = cfg.passo})
 
@@ -282,7 +280,7 @@ func step(dt: float) -> void:
 			var ny: float = P.y + P.vy * dt
 			if P.vy <= 0 and ny <= g:
 				P.y = g; P.vy = 0.0; P.ground = true; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
-				pisada(0.85, 3.4)   # ao cair, a grama em volta abaixa de uma vez
+				pisada(0.9, 7.0)   # ao cair, a grama em volta abaixa de uma vez
 			else:
 				P.y = ny
 	land_t -= dt
@@ -315,7 +313,7 @@ func step(dt: float) -> void:
 				drv.mode = "walk"; P.x = drv.to.x; P.z = drv.to.z; P.y = drv.to.y; P.vy = 0.0; P.ground = true; P.face = yaw
 				shown = P.y; S.hv += 0.5; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
 				hero.global_transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(P.x, P.y, P.z))
-				rastro_p = Vector2(P.x, P.z); pisada(0.8, 3.2)
+				rastro_p = Vector2(P.x, P.z); pisada(0.85, 7.0)
 	if drv.mode != "drive":
 		arms_off(); drv.blend = 0.0
 	else:
@@ -339,7 +337,7 @@ func step(dt: float) -> void:
 # ================= rastro na grama =================
 func seg_add(p0: Vector2, p1: Vector2, raio: float, pes: float, volta: float) -> void:
 	rastro.append({a = Vector4(p0.x, p0.y, p1.x, p1.y), b = Vector4(raio, ttime, pes, volta)})
-	if rastro.size() > 80: rastro.pop_front()
+	if rastro.size() > 160: rastro.pop_front()
 
 func pisada(raio: float, volta: float) -> void:
 	var p := Vector2(P.x, P.z)
@@ -351,10 +349,10 @@ func atualizar_rastro(dt: float) -> void:
 	var aqui := Vector2(P.x, P.z)
 	if drv.mode == "walk":
 		rastro_t += dt
-		if rastro_t >= 0.09:
-			seg_add(rastro_p, aqui, 0.55, pes, 3.0)
+		if rastro_t >= 0.12:
+			seg_add(rastro_p, aqui, 0.6, pes, 7.0)
 			rastro_p = aqui; rastro_t = 0.0
-		vivos.append({a = Vector4(rastro_p.x, rastro_p.y, aqui.x, aqui.y), b = Vector4(0.55, ttime, pes, 3.0)})
+		vivos.append({a = Vector4(rastro_p.x, rastro_p.y, aqui.x, aqui.y), b = Vector4(0.6, ttime, pes, 7.0)})
 	else:
 		rastro_p = aqui; rastro_t = 0.0
 	# carro: as duas trilhas das rodas (traseira até a dianteira de cada lado) e a barriga do carro
@@ -362,10 +360,10 @@ func atualizar_rastro(dt: float) -> void:
 	var lado := func(lx: float, lz: float) -> Vector2: return Vector2(S.x + c * lx + s * lz, S.z - s * lx + c * lz)
 	var trilhas := [[lado.call(1.05, -1.25), lado.call(1.05, 1.25)], [lado.call(-1.05, -1.25), lado.call(-1.05, 1.25)]]
 	carro_t += dt
-	if absf(S.speed) > 0.3 and carro_t >= 0.12:
+	if absf(S.speed) > 0.3 and carro_t >= 0.16:
 		carro_t = 0.0
-		for tr in trilhas: seg_add(tr[0], tr[1], 0.36, 0.0, 2.6)
-	for tr in trilhas: vivos.append({a = Vector4(tr[0].x, tr[0].y, tr[1].x, tr[1].y), b = Vector4(0.36, ttime, 0.0, 2.6)})
+		for tr in trilhas: seg_add(tr[0], tr[1], 0.4, 0.0, 6.0)
+	for tr in trilhas: vivos.append({a = Vector4(tr[0].x, tr[0].y, tr[1].x, tr[1].y), b = Vector4(0.4, ttime, 0.0, 6.0)})
 	var mid0: Vector2 = lado.call(0.0, -1.4); var mid1: Vector2 = lado.call(0.0, 1.6)
 	vivos.append({a = Vector4(mid0.x, mid0.y, mid1.x, mid1.y), b = Vector4(1.1, ttime, 0.12, 2.0)})
 	# junta: os mais novos primeiro, descarta os que já voltaram
@@ -373,9 +371,9 @@ func atualizar_rastro(dt: float) -> void:
 	for i in range(rastro.size() - 1, -1, -1):
 		var r: Dictionary = rastro[i]
 		if ttime - r.b.y < r.b.w: lista.append(r)
-		if lista.size() >= 64: break
+		if lista.size() >= 128: break
 	var A := PackedVector4Array(); var B := PackedVector4Array()
-	A.resize(64); B.resize(64)
+	A.resize(128); B.resize(128)
 	var box := Vector4(1e9, 1e9, -1e9, -1e9)
 	for i in lista.size():
 		var r: Dictionary = lista[i]
@@ -411,6 +409,7 @@ func view() -> void:
 		var s: float = gr.passo
 		(gr.mi as Node3D).global_position = Vector3(roundf(P.x / s) * s, 0.0, roundf(P.z / s) * s)
 	chao_mat.set_shader_parameter("centro", Vector3(P.x, 0, P.z))
+	for gr in grama: (gr.mat as ShaderMaterial).set_shader_parameter("centro", Vector3(P.x, 0, P.z))
 
 # ================= carro =================
 func car_circles(x: float, z: float, yaw: float) -> Array:
