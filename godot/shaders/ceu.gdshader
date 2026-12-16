@@ -1,25 +1,58 @@
-// Céu azul com nuvens brancas fofas e sol.
+// Céu: duas fotos HDRI (Poly Haven) misturadas conforme a hora; giram devagar com o sol.
+// À noite soma um campo de estrelas que piscam por cima da Via Láctea da foto.
 shader_type sky;
-#include "res://shaders/terreno.gdshaderinc"
-uniform vec3 sol_dir = vec3(0.4, 0.6, -0.5);
-uniform vec4 topo : source_color = vec4(0.247, 0.525, 0.878, 1.0);
-uniform vec4 horizonte : source_color = vec4(0.706, 0.847, 0.949, 1.0);
-uniform vec4 chao : source_color = vec4(0.624, 0.816, 0.659, 1.0);
+render_mode use_debanding;
+
+uniform sampler2D ceu_a : filter_linear, repeat_enable;
+uniform sampler2D ceu_b : filter_linear, repeat_enable;
+uniform float mistura = 0.0;
+uniform float giro_a = 0.0;
+uniform float giro_b = 0.0;
+uniform float exp_a = 1.0;
+uniform float exp_b = 1.0;
+uniform float amb_a = 1.0;
+uniform float amb_b = 1.0;
+uniform float estrelas = 0.0;
+uniform vec3 nevoa = vec3(0.5);
+
+vec3 pano(sampler2D t, vec3 d, float r) {
+	float c = cos(r); float s = sin(r);
+	vec3 q = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
+	vec2 uv = vec2(atan(q.x, -q.z) / (2.0 * PI) + 0.5, acos(clamp(q.y, -1.0, 1.0)) / PI);
+	return textureLod(t, uv, 0.0).rgb;
+}
+float h13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+vec3 h33(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.xxy + p.yxx) * p.zyx);
+}
+
 void sky() {
 	vec3 d = EYEDIR;
-	float y = d.y;
-	vec3 c = mix(horizonte.rgb, topo.rgb, pow(smoothstep(-0.02, 0.7, y), 0.6));
-	if (y > 0.0) {
-		vec2 p = d.xz / (y + 0.12) * 1.6 + vec2(TIME * 0.006, TIME * 0.002);
-		float n = fbm(p * 1.2) * 0.65 + fbm(p * 3.1 + 4.0) * 0.35;
-		// nuvens de desenho: borda definida, miolo branco e parte de baixo lilás
-		float nuv = smoothstep(0.47, 0.5, n) * smoothstep(0.0, 0.1, y);
-		vec3 cn = mix(vec3(0.74, 0.76, 0.95), vec3(1.0), smoothstep(0.52, 0.66, n));
-		c = mix(c, cn, nuv);
-	} else {
-		c = mix(horizonte.rgb, chao.rgb, smoothstep(0.0, -0.15, y));
+	bool cubo = AT_CUBEMAP_PASS;
+	vec3 a = pano(ceu_a, d, giro_a) * (cubo ? amb_a : exp_a);
+	vec3 b = pano(ceu_b, d, giro_b) * (cubo ? amb_b : exp_b);
+	vec3 c = mix(a, b, mistura);
+	c = min(c, vec3(cubo ? 4.0 : 40.0));   // o disco do sol é forte demais na foto
+	if (!cubo && estrelas > 0.001 && d.y > 0.0) {
+		for (int k = 0; k < 2; k++) {
+			float esc = k == 0 ? 380.0 : 760.0;
+			vec3 p = d * esc;
+			vec3 cel = floor(p);
+			float h = h13(cel + float(k) * 17.0);
+			if (h > (k == 0 ? 0.9965 : 0.993)) {
+				vec3 o = h33(cel) - 0.5;
+				vec3 f = fract(p) - 0.5 - o * 0.5;
+				float brilho = pow(fract(h * 731.7), 3.0) * (k == 0 ? 2.6 : 1.0);
+				float pisca = 0.65 + 0.35 * sin(TIME * (1.5 + 3.0 * fract(h * 97.3)) + h * 50.0);
+				float st = smoothstep(0.38, 0.0, length(f));
+				vec3 cor = mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.92, 0.8), fract(h * 53.1));
+				c += cor * st * brilho * pisca * estrelas * smoothstep(0.0, 0.2, d.y);
+			}
+		}
 	}
-	float s = max(dot(d, normalize(sol_dir)), 0.0);
-	c += vec3(1.0, 0.92, 0.75) * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.18);
+	// abaixo do horizonte: cor da neblina (o chão cobre quase tudo)
+	c = mix(c, nevoa, smoothstep(0.0, -0.06, d.y));
 	COLOR = c;
 }

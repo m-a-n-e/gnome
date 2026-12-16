@@ -41,6 +41,13 @@ func _init() -> void:
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
+	elif sc == "ciclo":
+		for h in [5.6, 6.6, 9.0, 11.5, 14.0, 16.4, 18.1, 19.0, 23.0]:
+			main.hora = h; main.step(0.001)
+			main.out_yaw = 1.2; main.out_pitch = 0.08; main.out_dist = 5.0; main.cam_ds = 5.0
+			main.view()
+			for i in 14: await process_frame
+			await shot("hora_%04.1f" % h)
 	elif sc == "dirige":
 		walk_to(main.S.x - 2.5, main.S.z, 4.0); main.car_key(); sim(1.0)
 		print("modo ", main.drv.mode)

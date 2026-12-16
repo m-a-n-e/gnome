@@ -10,3 +10,7 @@ Um campo de grama com morros suaves, o gnomo e o carrinho dele.
 Controles: WASD anda, Shift corre, Espaço pula, E entra/sai do carro, mouse gira a câmera (clique para prender), roda dá zoom, Esc solta o mouse.
 
 Testes com imagem: `xvfb-run godot --path . --script res://tools/shots.gd -- basic|rastro|topo|dirige` (salva em /tmp/shots).
+
+## Dia e noite
+Céus HDRI do Poly Haven (CC0) em `assets/ceus/`, um para cada período (amanhecer, nascer do sol, manhã, meio-dia, tarde, pôr do sol, crepúsculo e noite com Via Láctea).
+A lista com hora, exposição e cor da luz está em `CEUS` no `main.gd`. Um dia dura 16 minutos; segure T para acelerar. As fotos são importadas como VRAM comprimida (BC6H).

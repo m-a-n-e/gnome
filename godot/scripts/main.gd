@@ -19,6 +19,27 @@ var chao_mat: ShaderMaterial
 var grama: Array = []   # [{mi, mat, passo}]
 var ui_dica: Label
 var ui_aviso: Label
+var ui_hora: Label
+
+# ---------- dia e noite (céus HDRI do Poly Haven, um para cada período) ----------
+const HORA_SEG := 40.0   # segundos reais por hora do jogo (um dia = 16 min)
+const CEUS := [
+	{hora = 5.3, ceu = "qwantani_dawn_puresky", sol = Vector3(0.5668, 0.1498, -0.8101), az = 35.0, exp = 0.11725, luz = 0.12, cor = Color(1.000, 0.887, 0.689), amb = 0.80, nevoa = Color(0.2096, 0.1750, 0.1595), noite = false},
+	{hora = 6.4, ceu = "kloppenheim_06_puresky", sol = Vector3(0.6165, 0.1376, -0.7752), az = 38.5, exp = 0.40953, luz = 0.65, cor = Color(1.000, 0.628, 0.285), amb = 1.00, nevoa = Color(0.3756, 0.3600, 0.3482), noite = false},
+	{hora = 8.6, ceu = "kloofendal_38d_partly_cloudy_puresky", sol = Vector3(0.4649, 0.6128, -0.6390), az = 36.0, exp = 1.13404, luz = 1.05, cor = Color(1.000, 0.960, 0.874), amb = 1.00, nevoa = Color(0.4697, 0.5029, 0.5305), noite = false},
+	{hora = 11.0, ceu = "kloofendal_48d_partly_cloudy_puresky", sol = Vector3(0.3769, 0.7430, -0.5530), az = 34.3, exp = 1.34179, luz = 1.15, cor = Color(0.992, 1.000, 0.910), amb = 1.00, nevoa = Color(0.5955, 0.6501, 0.8047), noite = false},
+	{hora = 13.6, ceu = "kloppenheim_05_puresky", sol = Vector3(0.1586, 0.9630, -0.2181), az = 36.0, exp = 1.39949, luz = 1.20, cor = Color(1.000, 0.934, 0.858), amb = 1.00, nevoa = Color(0.6468, 0.6858, 0.8216), noite = false},
+	{hora = 16.0, ceu = "qwantani_late_afternoon_puresky", sol = Vector3(0.5557, 0.3282, -0.7639), az = 36.0, exp = 0.66, luz = 0.95, cor = Color(1.000, 0.806, 0.571), amb = 1.00, nevoa = Color(0.7850, 0.7992, 0.7665), noite = false},
+	{hora = 17.9, ceu = "qwantani_sunset_puresky", sol = Vector3(0.5849, 0.1072, -0.8040), az = 36.0, exp = 0.39809, luz = 0.60, cor = Color(1.000, 0.346, 0.024), amb = 1.00, nevoa = Color(0.7202, 0.6442, 0.5284), noite = false},
+	{hora = 18.8, ceu = "qwantani_dusk_2_puresky", sol = Vector3(0.5959, 0.1981, -0.7782), az = 37.4, exp = 0.13913, luz = 0.12, cor = Color(1.000, 0.458, 0.361), amb = 0.80, nevoa = Color(0.1665, 0.1109, 0.1322), noite = false},
+	{hora = 20.2, ceu = "rogland_clear_night", sol = Vector3(-0.1594, 0.5581, -0.8143), az = -11.1, exp = 0.15106, luz = 0.07, cor = Color(0.550, 0.660, 1.000), amb = 0.28, nevoa = Color(0.0228, 0.0183, 0.0154), noite = true},
+]
+var hora := 9.0
+var ceu_mat: ShaderMaterial
+var ceu_tex := {}
+var env: Environment
+var lua_dir := Vector3(-0.35, 0.8, 0.45).normalized()
+var noite_k := 0.0
 
 # ---------- gnomo ----------
 var P := {x = 0.0, y = 0.0, z = 0.0, vy = 0.0, ground = true, face = 0.0}
@@ -63,20 +84,23 @@ func _ready() -> void:
 	montar_gnomo()
 	montar_carro()
 	montar_ui()
+	ciclo()
 	P.x = 0.0; P.z = 0.0; P.y = Terreno.h(0, 0); shown = P.y
 	rastro_p = Vector2(P.x, P.z)
 	view()
 
 # ================= montagem =================
 func montar_ambiente() -> void:
-	var env := Environment.new()
+	env = Environment.new()
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/ceu.gdshader")
-	sky.sky_material = sm
+	sky.sky_material = sm; ceu_mat = sm
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; sky.radiance_size = Sky.RADIANCE_SIZE_128
+	for k in CEUS: ceu_tex[k.ceu] = load("res://assets/ceus/%s.hdr" % k.ceu)
 	env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.78, 0.9, 0.85); env.ambient_light_energy = 0.75
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR; env.tonemap_exposure = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.05; env.tonemap_white = 5.0
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color(0.62, 0.82, 0.70); env.fog_depth_begin = 25.0; env.fog_depth_end = 300.0; env.fog_depth_curve = 1.6
 	env.fog_sky_affect = 0.0
@@ -84,14 +108,11 @@ func montar_ambiente() -> void:
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.0
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.name = "Sol"
-	var sdir := Vector3(0.45, 0.62, -0.64).normalized()
-	sun.look_at_from_position(Vector3.ZERO, -sdir, Vector3.UP)
 	sun.light_color = Color(1.0, 0.98, 0.92); sun.light_energy = 1.1
 	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 60.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_blur = 1.5
 	add_child(sun)
-	sm.set_shader_parameter("sol_dir", sdir)
 	cam = Camera3D.new(); cam.fov = 60.0; cam.near = 0.05; cam.far = 900.0; add_child(cam); cam.current = true
 
 func montar_chao() -> void:
@@ -199,7 +220,7 @@ func montar_carro() -> void:
 func montar_ui() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	ui_dica = Label.new()
-	ui_dica.text = "WASD andar · Shift correr · Espaço pular · E carro · mouse gira a câmera · roda zoom · Esc solta o mouse"
+	ui_dica.text = "WASD andar · Shift correr · Espaço pular · E carro · T acelera o tempo · mouse gira a câmera · roda zoom · Esc solta o mouse"
 	ui_dica.add_theme_font_size_override("font_size", 17)
 	ui_dica.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
 	ui_dica.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
@@ -214,6 +235,14 @@ func montar_ui() -> void:
 	ui_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ui_aviso.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); ui_aviso.position += Vector2(-200, -90); ui_aviso.size.x = 400
 	cl.add_child(ui_aviso)
+	ui_hora = Label.new()
+	ui_hora.add_theme_font_size_override("font_size", 22)
+	ui_hora.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	ui_hora.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	ui_hora.add_theme_constant_override("shadow_offset_y", 2)
+	ui_hora.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ui_hora.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); ui_hora.position += Vector2(-260, 16); ui_hora.size.x = 240
+	cl.add_child(ui_hora)
 
 # ================= entrada =================
 func _unhandled_input(ev: InputEvent) -> void:
@@ -253,6 +282,8 @@ func _process(delta: float) -> void:
 
 func step(dt: float) -> void:
 	ttime += dt
+	hora = fmod(hora + dt / HORA_SEG * (40.0 if Input.is_key_pressed(KEY_T) else 1.0), 24.0)
+	ciclo()
 	var ix := signf(Input.get_axis("move_left", "move_right"))
 	var iy := signf(Input.get_axis("move_back", "move_forward"))
 	var f := car_physics(dt, ix, iy)
@@ -333,6 +364,49 @@ func step(dt: float) -> void:
 	if drv.mode == "drive": msg = "E: sair do carro" if absf(S.speed) < 4.0 else ""
 	elif drv.mode == "walk" and near_car(): msg = "E: entrar no carro"
 	ui_aviso.text = msg
+
+# ================= dia e noite =================
+func az_sol(h: float) -> float:
+	# o sol nasce a leste (90°), passa pelo sul ao meio-dia e se põe a oeste; o céu gira junto
+	return deg_to_rad(90.0 + (h - 6.0) * 15.0)
+
+func ciclo() -> void:
+	var n := CEUS.size()
+	var i := n - 1
+	for k in n:
+		if hora >= CEUS[k].hora: i = k
+	if hora < CEUS[0].hora: i = n - 1
+	var A: Dictionary = CEUS[i]; var B: Dictionary = CEUS[(i + 1) % n]
+	var h0: float = A.hora; var h1: float = B.hora
+	var hh := hora
+	if h1 <= h0: h1 += 24.0
+	if hh < h0: hh += 24.0
+	var u := clampf((hh - h0) / (h1 - h0), 0.0, 1.0)
+	# fica um tempo em cada céu e faz a transição no fim do período (a noite dura mais)
+	var ini := 0.86 if A.noite else (0.3 if B.noite else 0.55)
+	var f := smoothstep(ini, 1.0, u)
+	var gA := deg_to_rad(A.az) - az_sol(hora); var gB := deg_to_rad(B.az) - az_sol(hora)
+	ceu_mat.set_shader_parameter("ceu_a", ceu_tex[A.ceu]); ceu_mat.set_shader_parameter("ceu_b", ceu_tex[B.ceu])
+	ceu_mat.set_shader_parameter("mistura", f)
+	ceu_mat.set_shader_parameter("giro_a", gA); ceu_mat.set_shader_parameter("giro_b", gB)
+	ceu_mat.set_shader_parameter("exp_a", A.exp); ceu_mat.set_shader_parameter("exp_b", B.exp)
+	ceu_mat.set_shader_parameter("amb_a", A.exp * A.amb); ceu_mat.set_shader_parameter("amb_b", B.exp * B.amb)
+	noite_k = lerpf(1.0 if A.noite else 0.0, 1.0 if B.noite else 0.0, f)
+	ceu_mat.set_shader_parameter("estrelas", noite_k)
+	var nev: Color = (A.nevoa as Color).lerp(B.nevoa, f)
+	ceu_mat.set_shader_parameter("nevoa", Vector3(nev.r, nev.g, nev.b))
+	env.fog_light_color = nev.linear_to_srgb()
+	# luz: sol da foto (girado) ou a lua à noite
+	var dA: Vector3 = lua_dir if A.noite else (A.sol as Vector3).rotated(Vector3.UP, gA)
+	var dB: Vector3 = lua_dir if B.noite else (B.sol as Vector3).rotated(Vector3.UP, gB)
+	var d := dA.lerp(dB, f).normalized()
+	d.y = maxf(d.y, 0.08)
+	sun.look_at(sun.global_position - d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
+	var cA: Color = Color.WHITE.lerp(A.cor, 0.75); var cB: Color = Color.WHITE.lerp(B.cor, 0.75)
+	sun.light_color = cA.lerp(cB, f)
+	sun.light_energy = lerpf(A.luz, B.luz, f)
+	var hh24 := int(hora); var mm := int((hora - hh24) * 60.0)
+	if ui_hora: ui_hora.text = "%02d:%02d  %s" % [hh24, mm, "noite" if noite_k > 0.5 else ("amanhecer" if hora < 7.5 else ("entardecer" if hora > 17.0 else "dia"))]
 
 # ================= rastro na grama =================
 func seg_add(p0: Vector2, p1: Vector2, raio: float, pes: float, volta: float) -> void:
@@ -500,7 +574,7 @@ func car_physics(dt: float, ix: float, iy: float) -> Dictionary:
 	steer_spin.rotation.z += (-S.steer * 2.6 - steer_spin.rotation.z) * minf(1.0, dt * 12.0)
 	var lit: bool = S.on or S.crank != 0.0
 	car_glow.emission_energy_multiplier += ((4.0 if lit else 0.2) - car_glow.emission_energy_multiplier) * minf(1.0, dt * 4.0)
-	car_light.light_energy = 0.6 if lit else 0.0
+	car_light.light_energy = (0.6 + 3.5 * noite_k) if lit else 0.0
 	# fumaça do escapamento
 	S.puff_t -= dt
 	if e > 0.05 and S.puff_t <= 0:
