@@ -12,5 +12,7 @@ Controles: WASD anda, Shift corre, Espaço pula, E entra/sai do carro, mouse gir
 Testes com imagem: `xvfb-run godot --path . --script res://tools/shots.gd -- basic|rastro|topo|dirige` (salva em /tmp/shots).
 
 ## Dia e noite
-Céus HDRI do Poly Haven (CC0) em `assets/ceus/`, um para cada período (amanhecer, nascer do sol, manhã, meio-dia, tarde, pôr do sol, crepúsculo e noite com Via Láctea).
-A lista com hora, exposição e cor da luz está em `CEUS` no `main.gd`. Um dia dura 16 minutos; segure T para acelerar. As fotos são importadas como VRAM comprimida (BC6H).
+Céu 100% procedural (`shaders/ceu.gdshader`): atmosfera que muda com a altura do sol, nuvens com volume e sombra própria,
+sol e lua posicionados pela hora (a lua é grande, com crateras e fases), estrelas e aurora boreal à noite.
+A aurora é adaptada de "Auroras" de nimitz (Shadertoy XtGGRt, CC BY-NC-SA 3.0).
+Um dia dura 16 minutos; segure T para acelerar.

@@ -21,24 +21,12 @@ var ui_dica: Label
 var ui_aviso: Label
 var ui_hora: Label
 
-# ---------- dia e noite (céus HDRI do Poly Haven, um para cada período) ----------
+# ---------- dia e noite (céu procedural) ----------
 const HORA_SEG := 40.0   # segundos reais por hora do jogo (um dia = 16 min)
-const CEUS := [
-	{hora = 5.3, ceu = "qwantani_dawn_puresky", sol = Vector3(0.5668, 0.1498, -0.8101), az = 35.0, exp = 0.11725, luz = 0.12, cor = Color(1.000, 0.887, 0.689), amb = 0.80, nevoa = Color(0.2096, 0.1750, 0.1595), noite = false},
-	{hora = 6.4, ceu = "kloppenheim_06_puresky", sol = Vector3(0.6165, 0.1376, -0.7752), az = 38.5, exp = 0.40953, luz = 0.65, cor = Color(1.000, 0.628, 0.285), amb = 1.00, nevoa = Color(0.3756, 0.3600, 0.3482), noite = false},
-	{hora = 8.6, ceu = "kloofendal_38d_partly_cloudy_puresky", sol = Vector3(0.4649, 0.6128, -0.6390), az = 36.0, exp = 1.13404, luz = 1.05, cor = Color(1.000, 0.960, 0.874), amb = 1.00, nevoa = Color(0.4697, 0.5029, 0.5305), noite = false},
-	{hora = 11.0, ceu = "kloofendal_48d_partly_cloudy_puresky", sol = Vector3(0.3769, 0.7430, -0.5530), az = 34.3, exp = 1.34179, luz = 1.15, cor = Color(0.992, 1.000, 0.910), amb = 1.00, nevoa = Color(0.5955, 0.6501, 0.8047), noite = false},
-	{hora = 13.6, ceu = "kloppenheim_05_puresky", sol = Vector3(0.1586, 0.9630, -0.2181), az = 36.0, exp = 1.39949, luz = 1.20, cor = Color(1.000, 0.934, 0.858), amb = 1.00, nevoa = Color(0.6468, 0.6858, 0.8216), noite = false},
-	{hora = 16.0, ceu = "qwantani_late_afternoon_puresky", sol = Vector3(0.5557, 0.3282, -0.7639), az = 36.0, exp = 0.66, luz = 0.95, cor = Color(1.000, 0.806, 0.571), amb = 1.00, nevoa = Color(0.7850, 0.7992, 0.7665), noite = false},
-	{hora = 17.9, ceu = "qwantani_sunset_puresky", sol = Vector3(0.5849, 0.1072, -0.8040), az = 36.0, exp = 0.39809, luz = 0.60, cor = Color(1.000, 0.346, 0.024), amb = 1.00, nevoa = Color(0.7202, 0.6442, 0.5284), noite = false},
-	{hora = 18.8, ceu = "qwantani_dusk_2_puresky", sol = Vector3(0.5959, 0.1981, -0.7782), az = 37.4, exp = 0.13913, luz = 0.12, cor = Color(1.000, 0.458, 0.361), amb = 0.80, nevoa = Color(0.1665, 0.1109, 0.1322), noite = false},
-	{hora = 20.2, ceu = "rogland_clear_night", sol = Vector3(-0.1594, 0.5581, -0.8143), az = -11.1, exp = 0.15106, luz = 0.07, cor = Color(0.550, 0.660, 1.000), amb = 0.28, nevoa = Color(0.0228, 0.0183, 0.0154), noite = true},
-]
 var hora := 9.0
 var ceu_mat: ShaderMaterial
-var ceu_tex := {}
 var env: Environment
-var lua_dir := Vector3(-0.35, 0.8, 0.45).normalized()
+var lua: DirectionalLight3D
 var noite_k := 0.0
 
 # ---------- gnomo ----------
@@ -96,7 +84,6 @@ func montar_ambiente() -> void:
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/ceu.gdshader")
 	sky.sky_material = sm; ceu_mat = sm
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; sky.radiance_size = Sky.RADIANCE_SIZE_128
-	for k in CEUS: ceu_tex[k.ceu] = load("res://assets/ceus/%s.hdr" % k.ceu)
 	env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -113,6 +100,10 @@ func montar_ambiente() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_blur = 1.5
 	add_child(sun)
+	lua = DirectionalLight3D.new(); lua.name = "Lua"
+	lua.light_color = Color(0.62, 0.72, 1.0); lua.shadow_enabled = true; lua.directional_shadow_max_distance = 50.0
+	lua.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(lua)
 	cam = Camera3D.new(); cam.fov = 60.0; cam.near = 0.05; cam.far = 900.0; add_child(cam); cam.current = true
 
 func montar_chao() -> void:
@@ -370,43 +361,48 @@ func az_sol(h: float) -> float:
 	# o sol nasce a leste (90°), passa pelo sul ao meio-dia e se põe a oeste; o céu gira junto
 	return deg_to_rad(90.0 + (h - 6.0) * 15.0)
 
+static func dir_az_el(az: float, el: float) -> Vector3:
+	return Vector3(cos(el) * sin(az), sin(el), -cos(el) * cos(az))
+
 func ciclo() -> void:
-	var n := CEUS.size()
-	var i := n - 1
-	for k in n:
-		if hora >= CEUS[k].hora: i = k
-	if hora < CEUS[0].hora: i = n - 1
-	var A: Dictionary = CEUS[i]; var B: Dictionary = CEUS[(i + 1) % n]
-	var h0: float = A.hora; var h1: float = B.hora
-	var hh := hora
-	if h1 <= h0: h1 += 24.0
-	if hh < h0: hh += 24.0
-	var u := clampf((hh - h0) / (h1 - h0), 0.0, 1.0)
-	# fica um tempo em cada céu e faz a transição no fim do período (a noite dura mais)
-	var ini := 0.86 if A.noite else (0.3 if B.noite else 0.55)
-	var f := smoothstep(ini, 1.0, u)
-	var gA := deg_to_rad(A.az) - az_sol(hora); var gB := deg_to_rad(B.az) - az_sol(hora)
-	ceu_mat.set_shader_parameter("ceu_a", ceu_tex[A.ceu]); ceu_mat.set_shader_parameter("ceu_b", ceu_tex[B.ceu])
-	ceu_mat.set_shader_parameter("mistura", f)
-	ceu_mat.set_shader_parameter("giro_a", gA); ceu_mat.set_shader_parameter("giro_b", gB)
-	ceu_mat.set_shader_parameter("exp_a", A.exp); ceu_mat.set_shader_parameter("exp_b", B.exp)
-	ceu_mat.set_shader_parameter("amb_a", A.exp * A.amb); ceu_mat.set_shader_parameter("amb_b", B.exp * B.amb)
-	noite_k = lerpf(1.0 if A.noite else 0.0, 1.0 if B.noite else 0.0, f)
-	ceu_mat.set_shader_parameter("estrelas", noite_k)
-	var nev: Color = (A.nevoa as Color).lerp(B.nevoa, f)
-	ceu_mat.set_shader_parameter("nevoa", Vector3(nev.r, nev.g, nev.b))
+	# sol: nasce às 6h a leste, ao meio-dia fica a ~62° de altura, se põe às 18h a oeste
+	var a_sol := (hora - 6.0) / 12.0 * PI
+	var el_sol := deg_to_rad(62.0) * sin(a_sol)
+	var sol := dir_az_el(az_sol(hora), el_sol)
+	# lua: do outro lado, mais alta perto da meia-noite
+	var a_lua := (hora - 18.0) / 12.0 * PI
+	var el_lua := deg_to_rad(55.0) * sin(a_lua)
+	var lu := dir_az_el(az_sol(hora) + PI + 0.35, el_lua)
+	var alt := sol.y
+	noite_k = 1.0 - smoothstep(-0.2, 0.02, alt)
+	var poe := (1.0 - smoothstep(0.05, 0.32, alt)) * smoothstep(-0.22, -0.02, alt)
+	var cor_sol := Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.55, 0.22), smoothstep(0.35, 0.02, alt))
+	ceu_mat.set_shader_parameter("sol_dir", sol)
+	ceu_mat.set_shader_parameter("lua_dir", lu)
+	ceu_mat.set_shader_parameter("cor_sol", Vector3(cor_sol.r, cor_sol.g, cor_sol.b))
+	ceu_mat.set_shader_parameter("noite", noite_k)
+	ceu_mat.set_shader_parameter("poente", poe)
+	ceu_mat.set_shader_parameter("giro_estrelas", hora / 24.0 * TAU)
+	ceu_mat.set_shader_parameter("tempo", ttime)
+	# sol
+	var e_sol := smoothstep(-0.03, 0.12, alt)
+	sun.visible = e_sol > 0.001
+	if sun.visible:
+		sun.look_at(sun.global_position - sol, Vector3.UP)
+		sun.light_color = cor_sol; sun.light_energy = 1.2 * e_sol
+	# lua (quando o sol some)
+	var e_lua := smoothstep(0.02, 0.15, lu.y) * noite_k
+	lua.visible = e_lua > 0.001
+	if lua.visible:
+		lua.look_at(lua.global_position - lu, Vector3.UP)
+		lua.light_energy = 0.12 * e_lua
+	# luz ambiente e névoa acompanham o céu
+	env.ambient_light_energy = lerpf(1.0, 0.45, noite_k)
+	var hor_dia := Color(0.55, 0.74, 0.95).lerp(Color(1.0, 0.62, 0.38), poe * 0.6)
+	var nev := hor_dia.lerp(Color(0.018, 0.035, 0.075), noite_k)
 	env.fog_light_color = nev.linear_to_srgb()
-	# luz: sol da foto (girado) ou a lua à noite
-	var dA: Vector3 = lua_dir if A.noite else (A.sol as Vector3).rotated(Vector3.UP, gA)
-	var dB: Vector3 = lua_dir if B.noite else (B.sol as Vector3).rotated(Vector3.UP, gB)
-	var d := dA.lerp(dB, f).normalized()
-	d.y = maxf(d.y, 0.08)
-	sun.look_at(sun.global_position - d, Vector3.UP if absf(d.y) < 0.99 else Vector3.FORWARD)
-	var cA: Color = Color.WHITE.lerp(A.cor, 0.75); var cB: Color = Color.WHITE.lerp(B.cor, 0.75)
-	sun.light_color = cA.lerp(cB, f)
-	sun.light_energy = lerpf(A.luz, B.luz, f)
 	var hh24 := int(hora); var mm := int((hora - hh24) * 60.0)
-	if ui_hora: ui_hora.text = "%02d:%02d  %s" % [hh24, mm, "noite" if noite_k > 0.5 else ("amanhecer" if hora < 7.5 else ("entardecer" if hora > 17.0 else "dia"))]
+	if ui_hora: ui_hora.text = "%02d:%02d  %s" % [hh24, mm, "noite" if noite_k > 0.5 else ("amanhecer" if hora < 9.0 and poe > 0.05 else ("entardecer" if hora > 15.0 and poe > 0.05 else "dia"))]
 
 # ================= rastro na grama =================
 func seg_add(p0: Vector2, p1: Vector2, raio: float, pes: float, volta: float) -> void:

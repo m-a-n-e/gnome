@@ -42,12 +42,19 @@ func _init() -> void:
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
 	elif sc == "ciclo":
-		for h in [5.6, 6.6, 9.0, 11.5, 14.0, 16.4, 18.1, 19.0, 23.0]:
+		for h in [5.7, 6.5, 9.0, 12.0, 15.5, 17.6, 18.3, 21.0, 0.5]:
 			main.hora = h; main.step(0.001)
-			main.out_yaw = 1.2; main.out_pitch = 0.08; main.out_dist = 5.0; main.cam_ds = 5.0
+			main.out_yaw = PI if (h > 19.5 or h < 4.0 or absf(h - 12.0) < 1.0) else (4.71 if h < 12.0 else 1.57); main.out_pitch = 0.02; main.out_dist = 5.0; main.cam_ds = 5.0
 			main.view()
 			for i in 14: await process_frame
 			await shot("hora_%04.1f" % h)
+	elif sc == "ceu2":
+		for v in [[9.0, 4.71, -0.35], [12.5, PI, 0.1], [17.6, 1.57, 0.02], [23.5, PI, -0.45], [1.5, PI, -0.2], [5.9, 4.71, -0.1]]:
+			main.hora = v[0]; main.step(0.001)
+			main.out_yaw = v[1]; main.out_pitch = v[2]; main.out_dist = 5.0; main.cam_ds = 5.0
+			main.view()
+			for i in 14: await process_frame
+			await shot("ceu_%04.1f" % v[0])
 	elif sc == "dirige":
 		walk_to(main.S.x - 2.5, main.S.z, 4.0); main.car_key(); sim(1.0)
 		print("modo ", main.drv.mode)
