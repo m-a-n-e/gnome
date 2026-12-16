@@ -79,7 +79,7 @@ func _init() -> void:
 		var ht: Transform3D = main.hero.global_transform
 		for k in 2:
 			bm.visible = k == 1
-			for v in [[0.0, 2.4], [2.0, 1.4]]:
+			for v in [[0.0, 2.4], [2.0, 1.4], [-1.6, 0.9], [1.6, -0.2]]:
 				cam.global_position = ht * Vector3(v[0], 0.6, v[1]); cam.look_at(ht * Vector3(0, 0.45, 0.2))
 				for i in 3: await process_frame
 				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/peito_%d_%d.png" % [k, int(v[0])])

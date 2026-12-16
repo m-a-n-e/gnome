@@ -74,6 +74,15 @@ for _ in range(3):
         if len(vs) and not (vs == tc[ti]).any():
             novo_tc[ti] = np.bincount(vs, minlength=len(PAL)).argmax()
     tc = novo_tc
+# suaviza o contorno: triângulo com 2 ou 3 vizinhos de outra cor (a mesma) passa para essa cor
+for _ in range(6):
+    novo_tc = tc.copy()
+    for ti in range(len(I)):
+        vs = tc[viz_t[ti]]
+        bc = np.bincount(vs, minlength=len(PAL)); bc[tc[ti]] = 0
+        if bc.max() >= 2: novo_tc[ti] = bc.argmax()
+    if (novo_tc == tc).all(): break
+    tc = novo_tc
 # vértice compartilhado por triângulos de cores diferentes é duplicado (borda nítida)
 chave = {}; novos_v = []; I2 = np.zeros_like(I)
 for ti, t in enumerate(I):
@@ -89,17 +98,12 @@ def lin(c):
     c = c / 255.0
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 C = np.hstack([lin(col.astype(float)), np.ones((len(col), 1))]).astype(np.float32)
-branco = (col.min(1) > 150) & (col.max(1) - col.min(1) < 60)
 dom = J[np.arange(len(J)), W.argmax(1)]
-sel = branco & (P[:, 2] > 0.08) & (P[:, 1] < 0.78) & np.isin(dom, [BODY, BEARD])
-# solda por posição para que costuras de UV não quebrem a seleção
 _, wid = np.unique(np.round(P, 5), axis=0, return_inverse=True); wid = wid.ravel()
-selw = np.zeros(wid.max() + 1, bool); np.logical_or.at(selw, wid, sel)
-# triângulos com os três cantos na barba; fecha buraquinhos (2 de 3)
-tsel = selw[wid[I]].sum(1)
-tri_b = tsel == 3
-tri_b |= (tsel == 2)
-# remove ilhas pequenas (pontinhos brancos soltos)
+# a barba é todo triângulo branco do corpo abaixo do chapéu (a cor já é por triângulo, então o recorte segue a pintura)
+cy = P[I].mean(1)[:, 1]
+domt = np.array([np.bincount(dom[t], minlength=len(nomes)).argmax() for t in I])
+tri_b = (tc == 2) & (cy < 0.8) & np.isin(domt, [BODY, BEARD])
 par = np.arange(wid.max() + 1)
 def f(x):
     while par[x] != x: par[x] = par[par[x]]; x = par[x]
@@ -110,9 +114,9 @@ for t in I[tri_b]:
         ru, rv = f(u), f(v)
         if ru != rv: par[ru] = rv
 raiz = np.array([f(wid[t[0]]) for t in I[tri_b]])
-cont = {r: (raiz == r).sum() for r in np.unique(raiz)}
-grande = max(cont, key=cont.get)
-idx_b = np.where(tri_b)[0][raiz == grande]
+grandes = [r for r in np.unique(raiz) if (raiz == r).sum() >= 30]
+idx_b = np.where(tri_b)[0][np.isin(raiz, grandes)]
+print('ilhas brancas', len(np.unique(raiz)), 'mantidas', len(grandes))
 tri_b = np.zeros(len(I), bool); tri_b[idx_b] = True
 print('triângulos da barba', tri_b.sum(), 'de', len(I))
 
@@ -218,9 +222,34 @@ for i, v in enumerate(bv):
     it = sorted(w.items(), key=lambda e: -e[1])[:4]
     s = sum(x for _, x in it)
     for m, (q, x) in enumerate(it): Jn[i, m] = q; Wn[i, m] = x / s
+# contorno da barba sem serrilhado: suaviza a linha da borda (só ao longo dela)
+wb = wid[bv]
+from collections import Counter as _C
+ea = _C()
+for t in wb[Ib]:
+    for a_, b_ in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): ea[tuple(sorted((a_, b_)))] += 1
+bviz = {}
+for (a_, b_), c in ea.items():
+    if c == 1: bviz.setdefault(a_, []).append(b_); bviz.setdefault(b_, []).append(a_)
+bw = {}
+for i, w_ in enumerate(wb): bw.setdefault(w_, []).append(i)
+pos = {w_: Pn[bw[w_][0]].copy() for w_ in bviz}
+pos_c = {w_: P2[bv[bw[w_][0]]].copy() for w_ in bviz}
+for _ in range(8):
+    novo_p = {}
+    for w_, vs in bviz.items():
+        if len(vs) != 2: novo_p[w_] = pos[w_]; continue
+        novo_p[w_] = 0.5 * pos[w_] + 0.25 * (pos[vs[0]] + pos[vs[1]])
+    pos = novo_p
+P2b = P2[bv].copy()
+for w_ in bviz:
+    d_ = pos[w_] - Pn[bw[w_][0]]
+    for i in bw[w_]:
+        Pn[i] = pos[w_]; P2b[i] = P2b[i] + d_
+print('borda suavizada', len(bviz))
 # costas da barba: a mesma superfície no formato recuado, com a face virada, formando um volume fechado
 nb = len(bv)
-Pc = P2[bv] + Nmem[bv] * 0.002
+Pc = P2b + Nmem[bv] * 0.002
 Pn = np.vstack([Pn, Pc]); Nn = np.vstack([N[bv], -Nmem[bv]]); UVn = np.vstack([UV[bv], UV[bv]])
 Jn = np.vstack([Jn, Jn]); Wn = np.vstack([Wn, Wn])
 Ib = np.vstack([Ib, Ib[:, ::-1] + nb])
@@ -238,7 +267,7 @@ bprim = {'attributes': {
     'TEXCOORD_0': novo(UVn, 'VEC2', 5126, 34962),
     'JOINTS_0': novo(Jn, 'VEC4', 5121, 34962),
     'WEIGHTS_0': novo(Wn, 'VEC4', 5126, 34962),
-    'COLOR_0': novo(np.vstack([C[bv], C[bv]]), 'VEC4', 5126, 34962)},
+    'COLOR_0': novo(np.tile(np.append(lin(PAL[2].astype(float)), 1.0), (len(Pn), 1)).astype(np.float32), 'VEC4', 5126, 34962)},
     'indices': novo(Ib.reshape(-1, 1), 'SCALAR', 5123 if len(Pn) < 65535 else 5125, 34963),
     'material': prim['material'], 'mode': 4}
 j['meshes'].append({'name': 'Barba', 'primitives': [bprim]})
@@ -254,7 +283,7 @@ dom2 = J[np.arange(len(J)), W.argmax(1)]
 verde = np.append(lin(PAL[1].astype(float)), 1.0)
 mk = np.clip(kf * 4.0, 0, 1) * (inb[wid] | (vcor == 2))
 # todo o branco da frente do corpo (o que sobra em volta da barba) também vira roupa
-mk[(vcor == 2) & (P[:, 2] > 0.05) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
+mk[(vcor == 2) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
 mk = mk[:, None]
 C2 = (C2 * (1 - mk) + verde * mk).astype(np.float32)
 prim['attributes'] = {
