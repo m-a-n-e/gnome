@@ -165,7 +165,10 @@ func montar_arvores() -> void:
 		var m: Dictionary = modelos[i % modelos.size()]
 		var esc := rng.randf_range(0.85, 1.2)
 		var n := Node3D.new(); n.name = "Arvore%d" % i
-		n.position = Vector3(p.x, Terreno.h(p.x, p.y) - 0.05, p.y)
+		# assenta no ponto mais baixo em volta do tronco, para o pé não flutuar no morro
+		var hmin := Terreno.h(p.x, p.y)
+		for k in 6: hmin = minf(hmin, Terreno.h(p.x + cos(k * 1.05) * 0.5, p.y + sin(k * 1.05) * 0.5))
+		n.position = Vector3(p.x, hmin - 0.05, p.y)
 		n.rotation.y = rng.randf() * TAU; n.scale = Vector3.ONE * esc
 		for parte in [[m.tronco, mt], [m.folhas, mf]]:
 			var mi := MeshInstance3D.new(); mi.mesh = parte[0]; mi.material_override = parte[1]

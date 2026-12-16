@@ -14,23 +14,12 @@ static func criar(semente: int) -> Dictionary:
 	var alt := rng.randf_range(4.2, 5.4)
 	var inc := Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5))
 	var pts: Array = []; var rs: Array = []
+	pts.append(Vector3(0, -0.8, 0)); rs.append(0.62)   # enterrado: o pé alargado some dentro da terra
 	for i in 9:
 		var t := i / 8.0
 		var p := Vector3(0, t * alt, 0) + inc * sin(t * PI * 0.9) * 0.9 + Vector3(sin(t * 5.0 + semente), 0, cos(t * 4.0 + semente)) * 0.08 * t
-		pts.append(p); rs.append(lerpf(0.42, 0.2, pow(t, 0.8)) * (1.0 + 0.5 * exp(-t * 10.0)))
+		pts.append(p); rs.append(lerpf(0.42, 0.2, pow(t, 0.8)) * (1.0 + 0.35 * exp(-t * 14.0)))
 	tubo(tr, pts, rs, 0.0)
-	# raízes à mostra, abrindo para os lados e entrando no chão
-	var nr := rng.randi_range(7, 10)
-	for k in nr:
-		var a := TAU * k / nr + rng.randf_range(-0.25, 0.25)
-		var dir := Vector3(cos(a), 0, sin(a))
-		var L := rng.randf_range(1.1, 1.9)
-		var rp: Array = []; var rr: Array = []
-		for i in 6:
-			var t := i / 5.0
-			var p := dir * (0.15 + t * L) + Vector3(0, lerpf(0.75, -0.12, pow(t, 0.7)) + 0.25 * sin(t * PI) * (1.0 - t), 0)
-			rp.append(p); rr.append(lerpf(0.16, 0.035, t))
-		tubo(tr, rp, rr, 0.0)
 	# galhos principais saindo da forquilha, cada um com galhos menores
 	var topo: Vector3 = pts[pts.size() - 1]
 	var ng := rng.randi_range(4, 6)
@@ -51,11 +40,11 @@ static func criar(semente: int) -> Dictionary:
 	var raio := 0.0
 	for p in pontas:
 		var base: Vector3 = p[0]
-		for i in 16:
-			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 0.8), rng.randf_range(-1, 1)).normalized() * rng.randf_range(0.2, 1.25)
+		for i in 46:
+			var off := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.55, 0.85), rng.randf_range(-1, 1)).normalized() * pow(rng.randf(), 0.6) * 1.35
 			var c := base + off
 			raio = maxf(raio, Vector2(c.x, c.z).length())
-			cartao(fl, rng, c, centro, rng.randf_range(1.0, 1.5), p[1])
+			cartao(fl, rng, c, centro, rng.randf_range(0.55, 0.95), p[1])
 	var folhas := fl.commit()
 	return {tronco = tronco, folhas = folhas, raio = raio}
 
@@ -72,7 +61,7 @@ static func galho(tr: SurfaceTool, rng: RandomNumberGenerator, ini: Vector3, dir
 	tubo(tr, pts, rs, alt)
 	pontas.append([pts[n], balanco(pts[n], alt)])
 	if nivel > 0:
-		for k in rng.randi_range(2, 3):
+		for k in rng.randi_range(3, 4):
 			var j := rng.randi_range(2, n - 1)
 			var nd := (d + Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(0.0, 0.5), rng.randf_range(-0.9, 0.9))).normalized()
 			galho(tr, rng, pts[j], nd, L * rng.randf_range(0.45, 0.65), rs[j] * 0.8, nivel - 1, alt, pontas)
