@@ -2,9 +2,9 @@
 shader_type sky;
 #include "res://shaders/terreno.gdshaderinc"
 uniform vec3 sol_dir = vec3(0.4, 0.6, -0.5);
-uniform vec4 topo : source_color = vec4(0.16, 0.38, 0.82, 1.0);
-uniform vec4 horizonte : source_color = vec4(0.70, 0.84, 0.98, 1.0);
-uniform vec4 chao : source_color = vec4(0.70, 0.84, 0.98, 1.0);
+uniform vec4 topo : source_color = vec4(0.247, 0.525, 0.878, 1.0);
+uniform vec4 horizonte : source_color = vec4(0.706, 0.847, 0.949, 1.0);
+uniform vec4 chao : source_color = vec4(0.624, 0.816, 0.659, 1.0);
 void sky() {
 	vec3 d = EYEDIR;
 	float y = d.y;
@@ -12,10 +12,10 @@ void sky() {
 	if (y > 0.0) {
 		vec2 p = d.xz / (y + 0.12) * 1.6 + vec2(TIME * 0.006, TIME * 0.002);
 		float n = fbm(p * 1.2) * 0.65 + fbm(p * 3.1 + 4.0) * 0.35;
-		float nuv = smoothstep(0.5, 0.72, n) * smoothstep(0.0, 0.18, y);
-		float lado = clamp(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(sol_dir.x, 0.0, sol_dir.z))) * 0.5 + 0.5, 0.0, 1.0);
-		vec3 cn = mix(vec3(0.80, 0.84, 0.92), vec3(1.0), smoothstep(0.55, 0.8, n) * 0.6 + lado * 0.3);
-		c = mix(c, cn, nuv * 0.92);
+		// nuvens de desenho: borda definida, miolo branco e parte de baixo lilás
+		float nuv = smoothstep(0.47, 0.5, n) * smoothstep(0.0, 0.1, y);
+		vec3 cn = mix(vec3(0.74, 0.76, 0.95), vec3(1.0), smoothstep(0.52, 0.66, n));
+		c = mix(c, cn, nuv);
 	} else {
 		c = mix(horizonte.rgb, chao.rgb, smoothstep(0.0, -0.15, y));
 	}

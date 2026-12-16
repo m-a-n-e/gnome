@@ -74,19 +74,19 @@ func montar_ambiente() -> void:
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/ceu.gdshader")
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY; env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.9
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(0.78, 0.9, 0.85); env.ambient_light_energy = 0.75
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 1.0; env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR; env.tonemap_exposure = 1.0
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.70, 0.83, 0.97); env.fog_depth_begin = 120.0; env.fog_depth_end = 470.0; env.fog_depth_curve = 1.3
+	env.fog_light_color = Color(0.62, 0.82, 0.70); env.fog_depth_begin = 25.0; env.fog_depth_end = 300.0; env.fog_depth_curve = 1.6
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = true; env.glow_intensity = 0.25; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.6
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.12; env.adjustment_contrast = 1.04
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.0
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.name = "Sol"
 	var sdir := Vector3(0.45, 0.62, -0.64).normalized()
 	sun.look_at_from_position(Vector3.ZERO, -sdir, Vector3.UP)
-	sun.light_color = Color(1.0, 0.96, 0.88); sun.light_energy = 1.35
+	sun.light_color = Color(1.0, 0.98, 0.92); sun.light_energy = 1.1
 	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 60.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_blur = 1.5

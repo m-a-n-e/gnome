@@ -2,13 +2,13 @@
 // que acompanha o gnomo; o sorteio de cada folha depende da célula no mundo, então nada "pula".
 // A folha se curva sem esticar (arco), balança com o vento e deita onde o gnomo ou o carro passam.
 shader_type spatial;
-render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, world_vertex_coords, specular_disabled;
 #include "res://shaders/terreno.gdshaderinc"
 
 uniform int grade = 430;            // folhas por lado
 uniform float passo = 0.065;        // distância entre folhas (m)
-uniform float altura = 0.3;        // altura média (m)
-uniform float largura = 0.022;      // largura da base (m)
+uniform float altura = 0.42;        // altura média (m)
+uniform float largura = 0.034;      // largura da base (m)
 uniform int anel = 0;               // 0 perto, 1 meio, 2 longe
 uniform vec3 centro = vec3(0.0);     // posição do gnomo (a densidade cai com a distância a partir dele)
 uniform float brilho = 1.0;
@@ -19,10 +19,10 @@ const float R1 = 12.0;   // perto -> meio
 const float R2 = 32.0;   // meio -> longe
 const float RF = 80.0;   // fim da grama (dali em diante só o chão com cor de grama)
 const float CRUZA = 3.0;
-uniform vec4 cor_base : source_color = vec4(0.10, 0.25, 0.03, 1.0);
-uniform vec4 cor_meio : source_color = vec4(0.36, 0.62, 0.10, 1.0);
-uniform vec4 cor_ponta : source_color = vec4(0.80, 0.86, 0.26, 1.0);
-uniform vec4 cor_seca : source_color = vec4(0.72, 0.70, 0.28, 1.0);
+uniform vec4 cor_base : source_color = vec4(0.165, 0.455, 0.275, 1.0);
+uniform vec4 cor_meio : source_color = vec4(0.345, 0.722, 0.361, 1.0);
+uniform vec4 cor_ponta : source_color = vec4(0.651, 0.882, 0.518, 1.0);
+uniform vec4 cor_seca : source_color = vec4(0.725, 0.902, 0.561, 1.0);
 uniform vec2 vento_dir = vec2(0.8, 0.6);
 uniform float vento_forca = 1.0;
 uniform float agora = 0.0;
@@ -55,7 +55,8 @@ void vertex() {
 	float vis = smoothstep(rk, rk + 0.12, keep);   // a folha cresce/encolhe em vez de surgir de repente
 	float alarga = clamp(sqrt(D0 / Dd), 1.0, 18.0);  // menos folhas, mais largas: a cobertura fica igual
 	float m = mancha(root);
-	float hgt = altura * (0.65 + 0.7 * r1) * (0.82 + 0.4 * m) * mix(0.35, 1.0, vis);
+	float tufo = vnoise(root * 1.1 + 3.0);  // tufos: grupos mais altos e mais baixos
+	float hgt = altura * (0.6 + 0.6 * r1) * (0.7 + 0.6 * tufo) * mix(0.35, 1.0, vis);
 	hgt *= 1.0 - smoothstep(RF - 18.0, RF, dist);
 	hgt *= step(0.001, vis);
 	float gy = terreno_h(root);
@@ -64,7 +65,7 @@ void vertex() {
 	float yaw = r2.x * 6.2832 + r2.y * 3.0;
 	vec2 face = vec2(cos(yaw), sin(yaw));
 	vec2 across = vec2(-face.y, face.x);
-	vec2 B = face * (0.18 + 0.35 * r1 * r1);
+	vec2 B = face * (0.3 + 0.55 * r1 * r1);  // folhas bem curvadas, fofas
 	// vento: rajadas que andam pelo campo + tremidinha de cada folha
 	vec2 wd = normalize(vento_dir);
 	float raj = fbm(root * 0.07 - wd * TIME * 1.1);
@@ -110,11 +111,12 @@ void vertex() {
 	NORMAL = v_n;
 
 	// cor: escura na base, verde no meio, ponta amarelada; manchas mais secas pelo campo
-	vec3 c = mix(cor_base.rgb, cor_meio.rgb, smoothstep(0.0, 0.6, t));
+	vec3 c = mix(cor_base.rgb, cor_meio.rgb, smoothstep(0.0, 0.55, t));
 	vec3 ponta = mix(cor_ponta.rgb, cor_seca.rgb, smoothstep(0.55, 0.8, m));
-	c = mix(c, ponta, smoothstep(0.4, 1.0, t) * (0.55 + 0.45 * r2.x));
+	c = mix(c, ponta, smoothstep(0.35, 1.0, t) * (0.6 + 0.4 * r2.x));
+	c *= 0.82 + 0.3 * tufo;  // tufos mais altos um pouco mais claros
 	c *= (0.88 + 0.24 * r2.y) * brilho;
-	c *= mix(0.45, 1.0, smoothstep(0.0, 0.45, t));  // sombra no pé da folha
+	c *= mix(0.55, 1.0, smoothstep(0.0, 0.6, t));  // pé da folha mais escuro: dá profundidade
 	c = mix(c, c * vec3(1.12, 1.16, 0.95) + vec3(0.03, 0.04, 0.0), smoothstep(0.2, 0.9, deita));  // grama deitada mostra o lado claro
 	v_cor = c;
 	v_t = t;
@@ -123,9 +125,12 @@ void vertex() {
 void fragment() {
 	ALBEDO = v_cor;
 	NORMAL = normalize((VIEW_MATRIX * vec4(v_n, 0.0)).xyz);  // mesma luz dos dois lados da folha
-	ROUGHNESS = 0.6;
-	SPECULAR = 0.12;
-	BACKLIGHT = v_cor * 0.55;
-	AO = mix(0.5, 1.0, v_t);
-	AO_LIGHT_AFFECT = 0.4;
+	ROUGHNESS = 1.0;
+	BACKLIGHT = v_cor * 0.35;
+}
+
+// luz suave e estilizada: meio-lambert, sem brilho especular, sombras claras
+void light() {
+	float w = dot(NORMAL, LIGHT) * 0.5 + 0.5;
+	DIFFUSE_LIGHT += mix(0.35, 1.0, w * w) * ATTENUATION * LIGHT_COLOR / PI;
 }
