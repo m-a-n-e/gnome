@@ -177,20 +177,69 @@ anel = inb.copy()
 for _ in range(3):
     anel = anel | (A @ anel.astype(float) > 0)
 corw = np.ones(nw, bool); np.logical_and.at(corw, wid, np.isin(vcor, [1, 2]))   # só mexe no branco e no verde
-livre = anel & podew & corw & (Pw[:, 1] < 0.8)
+livre = anel & podew & (Pw[:, 1] < 0.85)
 L2 = (L @ L).tocsr()
 F = np.where(livre)[0]; Cc = np.where(~livre)[0]
 M = L[F][:, F].tocsc(); R = L[F][:, Cc]   # harmônica: sem ondas nem relevo
+# formato do peito: uma superfície lisa r(y, ângulo) — a barriga redonda espelhada das costas do gnomo,
+# um pouco achatada no meio — ajustada às bordas reais e recolhida onde passaria da barba.
+# Cada vértice livre vai para o ponto dessa superfície no seu próprio (altura, ângulo): mechas
+# sobrepostas da barba antiga caem todas na mesma superfície, com a mesma normal (nada aparece).
+from scipy.interpolate import griddata
+from scipy.ndimage import gaussian_filter, map_coordinates
+Y_0, Y_S, F_0, F_S = 0.0, 0.01, -1.6, 0.02
+ny_, nf__ = 91, 161
+gy, gf = np.meshgrid(Y_0 + np.arange(ny_) * Y_S, F_0 + np.arange(nf__) * F_S, indexing='ij')
+def amostra_g(G, y, f_):
+    return map_coordinates(G, [(y - Y_0) / Y_S, (f_ - F_0) / F_S], order=1, mode='nearest')
+costas = (domw == BODY) & ~anel & (Pw[:, 2] < -0.02) & (Pw[:, 1] < 0.85)
+pts = np.c_[Pw[costas, 1], np.arctan2(Pw[costas, 0], -Pw[costas, 2])]
+r_c = np.hypot(Pw[costas, 0], Pw[costas, 2])
+q = np.c_[gy.ravel(), gf.ravel()]
+G = griddata(pts, r_c, q, method='linear'); Gn = griddata(pts, r_c, q, method='nearest')
+G = np.where(np.isnan(G), Gn, G).reshape(ny_, nf__)
+G = gaussian_filter(G, 2) * (1.0 - 0.12 * np.cos(gf) ** 2)
+phi = np.arctan2(Pw[:, 0], Pw[:, 2]); rw = np.hypot(Pw[:, 0], Pw[:, 2])
+# ajuste às bordas: diferença entre o corpo real e o modelo nos vértices presos em volta da região lisa
+Ab = A.tocsr()
+viz_l = ((Ab @ livre.astype(float)) > 0) & ~livre
+Db = rw[viz_l] - amostra_g(G, Pw[viz_l, 1], phi[viz_l])
+Dg = griddata(np.c_[Pw[viz_l, 1], phi[viz_l]], Db, q, method='linear')
+Dg = np.where(np.isnan(Dg), 0.0, Dg).reshape(ny_, nf__)
+Dg = gaussian_filter(Dg, 1)
+Rg = G + Dg
+# folga em relação à barba: cresce da borda dela (0) até 1,5 cm no meio
+bordab = inb & borda
+hop = np.where(bordab, 0, 99).astype(float)
+for h_ in range(1, 8):
+    viz_ = (Ab @ (hop == h_ - 1).astype(float)) > 0
+    hop[viz_ & inb & (hop > h_)] = h_
+folga = np.minimum(0.015, 0.003 * hop) - 0.004
+ib_ = np.where(inb & livre)[0]
+iy = np.clip(np.round((Pw[ib_, 1] - Y_0) / Y_S).astype(int), 0, ny_ - 1)
+jf = np.clip(np.round((phi[ib_] - F_0) / F_S).astype(int), 0, nf__ - 1)
+for it in range(40):
+    v = np.maximum(0, amostra_g(Rg, Pw[ib_, 1], phi[ib_]) - (rw[ib_] - folga[ib_]))
+    if v.max() < 0.001: break
+    Vg = np.zeros_like(Rg); np.maximum.at(Vg, (iy, jf), v)
+    from scipy.ndimage import maximum_filter
+    Vg = gaussian_filter(maximum_filter(Vg, 9), 5) * 2.0
+    Rg = Rg - Vg
+Rg = gaussian_filter(Rg, 3) - 0.003   # alisa de novo o resultado
+print('recolhimento: iterações', it, 'violação restante', round(float(v.max()), 4))
+# posições e normais (da própria superfície)
 Pm = Pw.copy()
-for k_ in range(3):
-    Pm[F, k_] = spl.spsolve(M, -R @ Pw[Cc, k_])
-Pm[F, 2] = np.minimum(Pm[F, 2], Pw[F, 2] - 0.01)   # nunca à frente da barba
-# normais novas da membrana
-Iw = wid[I]
-fn = np.cross(Pm[Iw[:, 1]] - Pm[Iw[:, 0]], Pm[Iw[:, 2]] - Pm[Iw[:, 0]])
-Nw = np.zeros((nw, 3))
-for m in range(3): np.add.at(Nw, Iw[:, m], fn)
-Nw /= np.linalg.norm(Nw, axis=1, keepdims=True) + 1e-12
+rl = amostra_g(Rg, Pw[F, 1], phi[F])
+Pm[F] = np.c_[np.sin(phi[F]) * rl, Pw[F, 1], np.cos(phi[F]) * rl]
+def ponto(y, f_):
+    r_ = amostra_g(Rg, y, f_)
+    return np.c_[np.sin(f_) * r_, y, np.cos(f_) * r_]
+dy_ = ponto(Pw[F, 1] + 0.01, phi[F]) - ponto(Pw[F, 1] - 0.01, phi[F])
+df_ = ponto(Pw[F, 1], phi[F] + 0.02) - ponto(Pw[F, 1], phi[F] - 0.02)
+nl = np.cross(df_, dy_); nl /= np.linalg.norm(nl, axis=1, keepdims=True) + 1e-12
+nl *= np.sign((nl * np.c_[np.sin(phi[F]), np.zeros(len(F)), np.cos(phi[F])]).sum(1))[:, None]
+Nw = np.zeros((nw, 3)); Nw[F] = nl
+virado = np.zeros(len(I), bool)
 kf = livre[wid].astype(float)
 P2 = Pm[wid].astype(np.float32)
 Nmem = np.where(kf[:, None] > 0, Nw[wid], N).astype(np.float32)
@@ -281,7 +330,7 @@ j['nodes'][rig]['children'].append(len(j['nodes']) - 1)
 C2 = C.copy()
 dom2 = J[np.arange(len(J)), W.argmax(1)]
 verde = np.append(lin(PAL[1].astype(float)), 1.0)
-mk = np.clip(kf * 4.0, 0, 1) * (inb[wid] | (vcor == 2))
+mk = kf * (vcor != 3)   # tudo o que foi alisado vira roupa (menos o preto do cinto)
 # todo o branco da frente do corpo (o que sobra em volta da barba) também vira roupa
 mk[(vcor == 2) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
 mk = mk[:, None]
@@ -293,7 +342,7 @@ prim['attributes'] = {
     'JOINTS_0': novo(J, 'VEC4', 5121, 34962),
     'WEIGHTS_0': novo(W.astype(np.float32), 'VEC4', 5126, 34962),
     'COLOR_0': novo(C2, 'VEC4', 5126, 34962)}
-prim['indices'] = novo(I.reshape(-1, 1), 'SCALAR', 5125, 34963)
+prim['indices'] = novo(I[~virado].reshape(-1, 1), 'SCALAR', 5125, 34963)
 # o material passa a usar só a cor dos vértices
 m0 = j['materials'][prim['material']]['pbrMetallicRoughness']; m0.pop('baseColorTexture', None)
 

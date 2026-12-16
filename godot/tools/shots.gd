@@ -83,6 +83,19 @@ func _init() -> void:
 				cam.global_position = ht * Vector3(v[0], 0.6, v[1]); cam.look_at(ht * Vector3(0, 0.45, 0.2))
 				for i in 3: await process_frame
 				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/peito_%d_%d.png" % [k, int(v[0])])
+	elif sc == "peito":
+		# o gnomo sem barba e sem grama, de vários lados, para conferir o peito
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 40
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		var bm: Node3D = main.hero.find_child("Barba", true, false)
+		var ht: Transform3D = main.hero.global_transform
+		for k in 2:
+			bm.visible = k == 1
+			for v in [[0.0, 2.4, 0.5], [2.0, 1.4, 0.5], [-1.6, 0.9, 0.3], [1.2, 1.6, 0.05], [0.0, 1.8, -0.2]]:
+				cam.global_position = ht * Vector3(v[0], v[2], v[1]); cam.look_at(ht * Vector3(0, 0.4, 0.2)); cam.current = true
+				for i in 3: await process_frame
+				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/peito_%d_%.1f_%.1f.png" % [k, v[0], v[2]])
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
