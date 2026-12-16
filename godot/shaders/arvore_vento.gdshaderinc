@@ -8,6 +8,10 @@ uniform bool tem_normal = false;
 uniform float altura = 10.0;     // altura do modelo (m)
 uniform float corte = 0.4;       // recorte da folha pela transparência
 uniform float brilho = 1.3;
+// folhas no mesmo verde da grama (as cores do pacote são ignoradas nas folhas)
+uniform vec4 verde_base : source_color = vec4(0.165, 0.455, 0.275, 1.0);
+uniform vec4 verde_meio : source_color = vec4(0.345, 0.722, 0.361, 1.0);
+uniform vec4 verde_ponta : source_color = vec4(0.651, 0.882, 0.518, 1.0);
 varying float v_peso;
 void vertex() {
 	float h = clamp(VERTEX.y / altura, 0.0, 1.0);
@@ -26,12 +30,20 @@ void vertex() {
 }
 void fragment() {
 	vec4 t = texture(tex, UV);
+#ifdef FOLHAS
+	// claro/escuro vem da textura e da cor do pacote; o tom é o da grama; topo da copa mais claro
+	float l = dot(t.rgb, vec3(0.3, 0.59, 0.11)) * (0.6 + 2.2 * dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)));
+	vec3 c = mix(verde_base.rgb, verde_meio.rgb, smoothstep(0.12, 0.65, l));
+	c = mix(c, verde_ponta.rgb, smoothstep(0.55, 1.0, l) * 0.45 + v_peso * 0.12);
+	ALBEDO = c;
+#else
 	ALBEDO = t.rgb * COLOR.rgb * brilho;
+#endif
 #ifdef FOLHAS
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = corte;
 	ALPHA_ANTIALIASING_EDGE = 0.25;
-	BACKLIGHT = ALBEDO * 0.3;
+	BACKLIGHT = ALBEDO * 0.2;
 #else
 	if (tem_normal) NORMAL_MAP = texture(tex_normal, UV).rgb;
 #endif

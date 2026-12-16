@@ -24,6 +24,7 @@ func _init() -> void:
 	main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
 	await process_frame
+	while not main.pronto: await process_frame
 	sim(0.5)
 	if sc == "basic":
 		main.out_yaw = 2.6; main.out_pitch = 0.28; main.out_dist = 5.5; main.cam_ds = 5.5
@@ -43,6 +44,7 @@ func _init() -> void:
 		main.out_yaw = 0.6; main.out_pitch = 0.35; main.out_dist = 11.0; main.cam_ds = 11.0; await shot("arvore1")
 		main.out_yaw = 3.6; main.out_pitch = 0.55; main.out_dist = 12.0; main.cam_ds = 12.0; await shot("arvore2")
 		main.out_yaw = 5.0; main.out_pitch = 0.05; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("arvore3")
+		main.out_yaw = 2.6; main.out_pitch = 0.6; main.out_dist = 40.0; main.cam_ds = 40.0; await shot("arvore4")
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")

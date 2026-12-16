@@ -43,6 +43,7 @@ var out_dist := 5.5
 var last_look := -9.0
 var cam_ds := 5.5
 var ttime := 0.0
+var pronto := false   # vira true quando terminar de montar (as fotos das árvores levam alguns quadros)
 
 # ---------- rastro na grama ----------
 var rastro: Array = []        # {a: Vector4, b: Vector4}
@@ -54,13 +55,14 @@ func _ready() -> void:
 	montar_ambiente()
 	montar_chao()
 	montar_grama()
-	montar_arvores()
+	await montar_arvores()
 	montar_gnomo()
 	montar_ui()
 	ciclo()
 	P.x = 0.0; P.z = 0.0; P.y = Terreno.h(0, 0); shown = P.y
 	rastro_p = Vector2(P.x, P.z)
 	view()
+	pronto = true
 
 # ================= montagem =================
 func montar_ambiente() -> void:
@@ -141,7 +143,7 @@ func montar_grama() -> void:
 		add_child(mi)
 		grama.append({mi = mi, mat = mat, passo = cfg.passo})
 
-# árvores do pacote "Gravel Rally tree pack", outono: folhosas que combinam entre si + arbustos
+# árvores do pacote "Gravel Rally tree pack": folhosas que combinam entre si, com as folhas no verde da grama
 const ARVORES := [
 	{nome = "Oak", peso = 5, tronco = 0.55},
 	{nome = "Beech", peso = 4, tronco = 0.45},
@@ -149,9 +151,8 @@ const ARVORES := [
 	{nome = "Birch", peso = 3, tronco = 0.25},
 	{nome = "Plane", peso = 2, tronco = 0.5},
 	{nome = "Walnut", peso = 2, tronco = 0.5},
-	{nome = "Sapling", peso = 2, tronco = 0.18},
 ]
-const ARBUSTOS := ["Bush", "Hazel", "Thicket"]
+const LONGE := 75.0   # a partir daqui cada árvore vira um "cartão" (impostor) bem mais leve
 const ESTACAO := "autumn"
 
 func modelo_arvore(pack: Node, nome: String, mats: Dictionary) -> Dictionary:
@@ -182,9 +183,9 @@ func montar_arvores() -> void:
 	for a in ARVORES:
 		var md := modelo_arvore(pack, a.nome, mats); md.tronco = a.tronco
 		arv.append(md); pesos.append(a.peso)
-	var arb: Array = []
-	for n in ARBUSTOS: arb.append(modelo_arvore(pack, n, mats))
 	pack.free()
+	# cartão de longe de cada modelo: fotografa a árvore uma vez e usa a foto num quadrado virado para a câmera
+	for md in arv: md.foto = await fotografar(md)
 	var rng := RandomNumberGenerator.new(); rng.seed = 2026
 	var raiz := Node3D.new(); raiz.name = "Floresta"; add_child(raiz)
 	var postas: Array = []   # [Vector2, raio] já ocupados
@@ -194,15 +195,26 @@ func montar_arvores() -> void:
 			if (q[0] as Vector2).distance_to(p) < r + float(q[1]): return false
 		return true
 	var por := func(md: Dictionary, p: Vector2, esc: float, tronco: float) -> void:
-		var n := MeshInstance3D.new(); n.mesh = md.mesh
-		for i in md.mats.size(): n.set_surface_override_material(i, md.mats[i])
 		var hmin := Terreno.h(p.x, p.y)
 		for k in 6: hmin = minf(hmin, Terreno.h(p.x + cos(k * 1.05) * 0.6, p.y + sin(k * 1.05) * 0.6))
-		n.position = Vector3(p.x, hmin - 0.08, p.y); n.rotation.y = rng.randf() * TAU; n.scale = Vector3.ONE * esc
+		var base := Node3D.new()
+		base.position = Vector3(p.x, hmin - 0.08, p.y); base.scale = Vector3.ONE * esc
+		raiz.add_child(base)
+		# perto: o modelo completo, com vento e sombra
+		var n := MeshInstance3D.new(); n.mesh = md.mesh
+		for i in md.mats.size(): n.set_surface_override_material(i, md.mats[i])
+		n.rotation.y = rng.randf() * TAU
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		n.visibility_range_end = 260.0; n.visibility_range_end_margin = 30.0
+		n.visibility_range_end = LONGE; n.visibility_range_end_margin = 10.0
 		n.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		raiz.add_child(n)
+		base.add_child(n)
+		# longe: um quadrado só, com a foto da árvore
+		var c := MeshInstance3D.new(); c.mesh = md.foto.mesh; c.material_override = md.foto.mat
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.visibility_range_begin = LONGE; c.visibility_range_begin_margin = 10.0
+		c.visibility_range_end = 420.0; c.visibility_range_end_margin = 40.0
+		c.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		base.add_child(c)
 		if tronco > 0.0: troncos.append([p, tronco * esc])
 	var sorteia := func() -> Dictionary:
 		var tot := 0
@@ -236,17 +248,40 @@ func montar_arvores() -> void:
 		if rng.randf() < 0.75 and livre.call(p, 9.0):
 			var md: Dictionary = sorteia.call(); var esc := rng.randf_range(0.85, 1.2)
 			por.call(md, p, esc, md.tronco); postas.append([p, 4.0 * esc])
-	# arbustos na beira dos bosques e alguns soltos
-	for k in 220:
-		var p: Vector2
-		if k < 160:
-			var c: Array = centros[k % centros.size()]
-			var a := rng.randf() * TAU
-			p = (c[0] as Vector2) + Vector2(cos(a), sin(a)) * (float(c[1]) + rng.randf_range(-3.0, 6.0))
-		else:
-			var a := rng.randf() * TAU; p = Vector2(cos(a), sin(a)) * rng.randf_range(15.0, 200.0)
-		if livre.call(p, 1.6):
-			por.call(arb[rng.randi() % arb.size()], p, rng.randf_range(0.8, 1.3), 0.0); postas.append([p, 1.6])
+
+
+func fotografar(md: Dictionary) -> Dictionary:
+	# renderiza o modelo de lado, num mundo separado, só com luz ambiente branca (fica a cor "pura")
+	var aabb: AABB = (md.mesh as Mesh).get_aabb()
+	var tam := maxf(aabb.size.y, maxf(aabb.size.x, aabb.size.z)) * 1.04
+	var vp := SubViewport.new(); vp.size = Vector2i(512, 512); vp.transparent_bg = true
+	vp.own_world_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.msaa_3d = Viewport.MSAA_4X
+	add_child(vp)
+	var e := Environment.new(); e.background_mode = Environment.BG_CLEAR_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color = Color(1, 1, 1); e.ambient_light_energy = 1.0
+	var we := WorldEnvironment.new(); we.environment = e; vp.add_child(we)
+	var mi := MeshInstance3D.new(); mi.mesh = md.mesh
+	for i in md.mats.size(): mi.set_surface_override_material(i, md.mats[i])
+	vp.add_child(mi)
+	var cy := aabb.position.y + aabb.size.y * 0.5
+	var cm := Camera3D.new(); cm.projection = Camera3D.PROJECTION_ORTHOGONAL; cm.size = tam
+	cm.position = Vector3(aabb.get_center().x, cy, 60.0); cm.near = 1.0; cm.far = 200.0
+	vp.add_child(cm); cm.current = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	img.generate_mipmaps()
+	var tex := ImageTexture.create_from_image(img)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex; mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR; mat.alpha_scissor_threshold = 0.5
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; mat.billboard_keep_scale = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.roughness = 1.0; mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var q := QuadMesh.new(); q.size = Vector2(tam, tam); q.center_offset = Vector3(-aabb.get_center().x, cy, 0)
+	return {mesh = q, mat = mat}
 
 func montar_gnomo() -> void:
 	hero = Node3D.new(); hero.name = "Gnomo"; add_child(hero)
@@ -329,6 +364,7 @@ static func turn(a: float, b: float, k: float) -> float:
 
 # ================= quadro a quadro =================
 func _process(delta: float) -> void:
+	if not pronto: return
 	step(minf(0.05, delta))
 	view()
 
