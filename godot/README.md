@@ -16,3 +16,6 @@ Céu 100% procedural (`shaders/ceu.gdshader`): atmosfera que muda com a altura d
 sol e lua posicionados pela hora (a lua é grande, com crateras e fases), estrelas e aurora boreal à noite.
 A aurora segue o "Aurora sky shader" de BluePhoenix1 (godotshaders.com, CC0), derivado de "Auroras" de nimitz (Shadertoy XtGGRt).
 Um dia dura 16 minutos; segure T para acelerar. Uma noite a cada 7 (a primeira, e depois de 7 em 7) é de aurora: céu limpo, muitas estrelas e aurora. As outras são noites com nuvens e estrelas.
+
+## Barba do gnomo
+A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gerada por `tools/separar_barba.py` a partir do modelo original. Ela fica presa a uma corrente de ossos (`beard.1 → beard.3`); no corpo, o lugar dela virou um forro branco recuado para não aparecer buraco. Em `main.gd`, `montar_barba()` cria um `SpringBoneSimulator3D` que faz a barba balançar com o passo, a corrida, o pulo e as viradas, com uma esfera de colisão na barriga para ela não atravessar o corpo. Ajuste o balanço em `BARBA_RIGIDEZ`, `set_drag` e `set_gravity`.

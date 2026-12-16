@@ -45,6 +45,34 @@ func _init() -> void:
 		main.out_yaw = 3.6; main.out_pitch = 0.55; main.out_dist = 12.0; main.cam_ds = 12.0; await shot("arvore2")
 		main.out_yaw = 5.0; main.out_pitch = 0.05; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("arvore3")
 		main.out_yaw = 2.6; main.out_pitch = 0.6; main.out_dist = 40.0; main.cam_ds = 40.0; await shot("arvore4")
+	elif sc == "barba":
+		var sk: Skeleton3D = main.hero.find_child("Skeleton3D", true, false)
+		var b1 := sk.find_bone("beard.1"); var b3 := sk.find_bone("beard.3")
+		var r0: Vector3 = sk.get_bone_global_rest(b3).origin - sk.get_bone_global_rest(b1).origin
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		var fases := [["parado", "", 1.5], ["andando", "move_forward", 2.0], ["correndo", "run", 2.0], ["freou", "", 1.2], ["pulo", "jump", 1.4]]
+		var log := ""
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 40
+		for f in fases:
+			if f[1] == "run": Input.action_press("move_forward"); Input.action_press("run")
+			elif f[1] == "move_forward": Input.action_press("move_forward")
+			elif f[1] == "jump": main.jump_q = true
+			else: Input.action_release("move_forward"); Input.action_release("run")
+			var t := 0.0; var mx := 0.0; var fotos := 0
+			while t < f[2]:
+				await process_frame
+				var dt := get_root().get_process_delta_time() if false else 1.0 / 60.0
+				t += main.get_process_delta_time()
+				var ht: Transform3D = main.hero.global_transform
+				cam.global_position = ht * Vector3(2.6 if fotos % 2 == 0 else 1.7, 0.75, 0.6 if fotos % 2 == 0 else 2.2)
+				cam.look_at(ht * Vector3(0, 0.55, 0.2)); cam.current = true
+				var r: Vector3 = sk.get_bone_global_pose(b3).origin - sk.get_bone_global_pose(b1).origin
+				var ang := rad_to_deg(r.angle_to(r0)); mx = maxf(mx, ang)
+				if t > f[2] * 0.3 * (fotos + 1) and fotos < 3:
+					fotos += 1
+					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/barba_%s_%d.png" % [f[0], fotos])
+			log += "%s: balanço máx %.1f°\n" % [f[0], mx]
+		print(log)
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")

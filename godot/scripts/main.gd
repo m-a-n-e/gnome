@@ -14,6 +14,8 @@ var ap: AnimationPlayer
 var cur_anim := ""
 var chao_mat: ShaderMaterial
 var grama: Array = []   # [{mi, mat, passo}]
+var barba: SpringBoneSimulator3D
+const BARBA_RIGIDEZ := 1.5
 var troncos: Array = []  # [Vector2 posição, raio] para o gnomo não atravessar
 var ui_dica: Label
 var ui_hora: Label
@@ -296,7 +298,31 @@ func montar_gnomo() -> void:
 			jump.remove_track(t)
 	for m in gn.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	montar_barba(gn.find_child("Skeleton3D", true, false))
 	play("Idle")
+
+func montar_barba(sk: Skeleton3D) -> void:
+	# a barba é uma malha separada presa a uma corrente de 3 ossos (beard.1 → beard.3);
+	# um simulador de mola faz ela balançar com o passo, a corrida, o pulo e as viradas
+	barba = SpringBoneSimulator3D.new(); barba.name = "BalancoBarba"
+	sk.add_child(barba)
+	barba.setting_count = 1
+	barba.set_root_bone_name(0, "beard.1")
+	barba.set_end_bone_name(0, "beard.3")
+	barba.set_extend_end_bone(0, true)
+	barba.set_end_bone_direction(0, SpringBoneSimulator3D.BONE_DIRECTION_FROM_PARENT)
+	barba.set_end_bone_length(0, 0.15)
+	barba.set_radius(0, 0.045)
+	barba.set_stiffness(0, BARBA_RIGIDEZ)
+	barba.set_drag(0, 0.4)
+	barba.set_gravity(0, 1.0)
+	barba.set_gravity_direction(0, Vector3.DOWN)
+	# a barba não entra na barriga
+	var bar := SpringBoneCollisionSphere3D.new(); bar.name = "Barriga"
+	barba.add_child(bar)
+	bar.set_bone_name("body"); bar.radius = 0.3
+	bar.set_position_offset(Vector3(0, 0.24, 0.03))
+	barba.set_enable_all_child_collisions(0, true)
 
 func montar_ui() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
