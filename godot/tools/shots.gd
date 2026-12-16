@@ -73,6 +73,16 @@ func _init() -> void:
 					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/barba_%s_%d.png" % [f[0], fotos])
 			log += "%s: balanço máx %.1f°\n" % [f[0], mx]
 		print(log)
+		Input.action_release("move_forward"); Input.action_release("run")
+		for i in 60: await process_frame
+		var bm: Node3D = main.hero.find_child("Barba", true, false)
+		var ht: Transform3D = main.hero.global_transform
+		for k in 2:
+			bm.visible = k == 1
+			for v in [[0.0, 2.4], [2.0, 1.4]]:
+				cam.global_position = ht * Vector3(v[0], 0.6, v[1]); cam.look_at(ht * Vector3(0, 0.45, 0.2))
+				for i in 3: await process_frame
+				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/peito_%d_%d.png" % [k, int(v[0])])
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")

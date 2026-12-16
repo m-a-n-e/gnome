@@ -152,27 +152,45 @@ skin['joints'] += novos
 skin['inverseBindMatrices'] = novo(ibm, 'MAT4', 5126)
 J1, J2, J3 = len(nomes), len(nomes) + 1, len(nomes) + 2
 
-# --- no corpo, o lugar da barba vira um "forro" recuado, para não aparecer buraco quando ela balança
-borda = np.zeros(wid.max() + 1, bool)
+# --- no corpo, o lugar da barba vira um peito liso: uma membrana suave (bi-laplaciana) esticada
+# entre as bordas da barba, sem nenhum relevo dela
+import scipy.sparse as sp, scipy.sparse.linalg as spl
+nw = wid.max() + 1
+Pw = np.zeros((nw, 3)); Pw[wid] = P
+inb = np.zeros(nw, bool); inb[wid[I[tri_b]]] = True
+borda = np.zeros(nw, bool)
 for t in I[~tri_b]: borda[wid[t]] = True       # vértices que também tocam o resto do corpo
-dentro = selw & ~borda
-# distância (em saltos) até a borda, para recuar aos poucos
-dist = np.full(wid.max() + 1, 99); dist[borda & selw] = 0
-viz = [[] for _ in range(wid.max() + 1)]
-for t in I[tri_b]:
-    a, b, c = wid[t]; viz[a] += [b, c]; viz[b] += [a, c]; viz[c] += [a, b]
-fila = list(np.where(dist == 0)[0])
-while fila:
-    nf = []
-    for u in fila:
-        for v in viz[u]:
-            if dist[v] > dist[u] + 1: dist[v] = dist[u] + 1; nf.append(v)
-    fila = nf
-kf = np.clip(dist[wid] / 6.0, 0, 1) * (P[:, 1] < Y0 + 0.06)
-kf[~selw[wid]] = 0
-P2 = P.copy()
-P2[:, 2] = P[:, 2] - kf * np.clip(P[:, 2] - 0.2, 0, None) * 0.7   # achata a barba de baixo em direção ao peito
-P2 -= N * (kf * 0.012)[:, None]
+E = np.vstack([wid[I][:, [0, 1]], wid[I][:, [1, 2]], wid[I][:, [2, 0]]])
+E = np.unique(np.sort(E, 1), axis=0)
+A = sp.coo_matrix((np.ones(len(E) * 2), (np.r_[E[:, 0], E[:, 1]], np.r_[E[:, 1], E[:, 0]])), shape=(nw, nw)).tocsr()
+A.data[:] = 1
+L = sp.diags(np.asarray(A.sum(1)).ravel()) - A
+# a região lisa é a barba mais 3 anéis de vértices em volta (some todo relevo da borda dela),
+# só no corpo/barba e abaixo do chapéu; o resto fica preso como está
+domw = np.zeros(nw, int); domw[wid] = J[np.arange(len(J)), W.argmax(1)]
+podew = np.ones(nw, bool); np.logical_and.at(podew, wid, np.isin(J[np.arange(len(J)), W.argmax(1)], [BODY, BEARD]))
+anel = inb.copy()
+for _ in range(3):
+    anel = anel | (A @ anel.astype(float) > 0)
+corw = np.ones(nw, bool); np.logical_and.at(corw, wid, np.isin(vcor, [1, 2]))   # só mexe no branco e no verde
+livre = anel & podew & corw & (Pw[:, 1] < 0.8)
+L2 = (L @ L).tocsr()
+F = np.where(livre)[0]; Cc = np.where(~livre)[0]
+M = L[F][:, F].tocsc(); R = L[F][:, Cc]   # harmônica: sem ondas nem relevo
+Pm = Pw.copy()
+for k_ in range(3):
+    Pm[F, k_] = spl.spsolve(M, -R @ Pw[Cc, k_])
+Pm[F, 2] = np.minimum(Pm[F, 2], Pw[F, 2] - 0.01)   # nunca à frente da barba
+# normais novas da membrana
+Iw = wid[I]
+fn = np.cross(Pm[Iw[:, 1]] - Pm[Iw[:, 0]], Pm[Iw[:, 2]] - Pm[Iw[:, 0]])
+Nw = np.zeros((nw, 3))
+for m in range(3): np.add.at(Nw, Iw[:, m], fn)
+Nw /= np.linalg.norm(Nw, axis=1, keepdims=True) + 1e-12
+kf = livre[wid].astype(float)
+P2 = Pm[wid].astype(np.float32)
+Nmem = np.where(kf[:, None] > 0, Nw[wid], N).astype(np.float32)
+print('peito liso: vértices livres', len(F), 'recuo médio', round(float((Pw[F, 2] - Pm[F, 2]).mean()), 3), 'máx', round(float((Pw[F, 2] - Pm[F, 2]).max()), 3))
 
 # --- malha da barba (cópia dos triângulos, um pouco inflada para cobrir o fundo)
 mapa = -np.ones(len(P), int); mapa[bv] = np.arange(len(bv))
@@ -202,10 +220,18 @@ for i, v in enumerate(bv):
     for m, (q, x) in enumerate(it): Jn[i, m] = q; Wn[i, m] = x / s
 # costas da barba: a mesma superfície no formato recuado, com a face virada, formando um volume fechado
 nb = len(bv)
-Pc = P2[bv] - N[bv] * 0.002
-Pn = np.vstack([Pn, Pc]); Nn = np.vstack([N[bv], -N[bv]]); UVn = np.vstack([UV[bv], UV[bv]])
+Pc = P2[bv] + Nmem[bv] * 0.002
+Pn = np.vstack([Pn, Pc]); Nn = np.vstack([N[bv], -Nmem[bv]]); UVn = np.vstack([UV[bv], UV[bv]])
 Jn = np.vstack([Jn, Jn]); Wn = np.vstack([Wn, Wn])
 Ib = np.vstack([Ib, Ib[:, ::-1] + nb])
+# aro: fecha a borda entre a frente e as costas da barba
+from collections import Counter
+ar = Counter()
+for t in Ib[:len(Ib) // 2]:
+    for a_, b_ in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): ar[(a_, b_)] += 1
+aro = [(a_, b_) for (a_, b_), c in ar.items() if (b_, a_) not in ar]
+Ib = np.vstack([Ib] + [np.array([[b_, a_, a_ + nb], [b_, a_ + nb, b_ + nb]]) for a_, b_ in aro])
+print('aro', len(aro))
 bprim = {'attributes': {
     'POSITION': novo(Pn.astype(np.float32), 'VEC3', 5126, 34962, True),
     'NORMAL': novo(Nn.astype(np.float32), 'VEC3', 5126, 34962),
@@ -226,14 +252,14 @@ j['nodes'][rig]['children'].append(len(j['nodes']) - 1)
 C2 = C.copy()
 dom2 = J[np.arange(len(J)), W.argmax(1)]
 verde = np.append(lin(PAL[1].astype(float)), 1.0)
-mk = np.clip(kf * 4.0, 0, 1)
+mk = np.clip(kf * 4.0, 0, 1) * (inb[wid] | (vcor == 2))
 # todo o branco da frente do corpo (o que sobra em volta da barba) também vira roupa
 mk[(vcor == 2) & (P[:, 2] > 0.05) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
 mk = mk[:, None]
 C2 = (C2 * (1 - mk) + verde * mk).astype(np.float32)
 prim['attributes'] = {
-    'POSITION': novo((P2 - N * (kf * 0.03)[:, None]).astype(np.float32), 'VEC3', 5126, 34962, True),
-    'NORMAL': novo(N, 'VEC3', 5126, 34962),
+    'POSITION': novo((P2 - Nmem * (kf * 0.025)[:, None]).astype(np.float32), 'VEC3', 5126, 34962, True),
+    'NORMAL': novo(Nmem, 'VEC3', 5126, 34962),
     'TEXCOORD_0': novo(UV, 'VEC2', 5126, 34962),
     'JOINTS_0': novo(J, 'VEC4', 5121, 34962),
     'WEIGHTS_0': novo(W.astype(np.float32), 'VEC4', 5126, 34962),
