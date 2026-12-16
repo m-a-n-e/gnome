@@ -2,8 +2,8 @@
 // sol e lua nas posições que o main.gd calcula, lua grande com crateras e fases,
 // estrelas que piscam e aurora boreal em cortinas à noite.
 // Nuvens: camada projetada com sombra própria (lei de Beer) e contorno prateado.
-// Aurora: adaptada de "Auroras" de nimitz (Shadertoy XtGGRt, licença CC BY-NC-SA 3.0): camadas empilhadas
-// com ruído triangular; aqui roda na passada de meia resolução do céu do Godot.
+// Aurora: segue o "Aurora sky shader" de BluePhoenix1 (godotshaders.com, CC0), derivado de "Auroras" de nimitz
+// (Shadertoy XtGGRt); roda na passada de meia resolução e, mais barata, na luz ambiente.
 shader_type sky;
 render_mode use_half_res_pass, use_debanding;
 
@@ -37,7 +37,7 @@ vec3 atmosfera(vec3 d) {
 	float alt = sol_dir.y;
 	vec3 z_dia = vec3(0.10, 0.30, 0.78); vec3 h_dia = vec3(0.55, 0.74, 0.95);
 	vec3 z_poe = vec3(0.16, 0.20, 0.48); vec3 h_poe = vec3(1.00, 0.52, 0.24);
-	vec3 z_noi = vec3(0.004, 0.010, 0.030); vec3 h_noi = vec3(0.018, 0.035, 0.075);
+	vec3 z_noi = vec3(0.010, 0.008, 0.040); vec3 h_noi = vec3(0.030, 0.030, 0.095);   // noite azul-violeta
 	vec3 zen = mix(z_dia, z_poe, poente); vec3 hor = mix(h_dia, h_poe, poente);
 	zen = mix(zen, z_noi, noite); hor = mix(hor, h_noi, noite);
 	// o laranja do poente fica concentrado do lado do sol
@@ -60,7 +60,7 @@ float dens(vec2 p) {
 	float forma = fbm(p * 0.22 - w * 0.4 + 11.0, 3);   // onde há grupos de nuvens
 	float base = fbm(p * 1.3 + w, 6);                   // o "couve-flor" de cada nuvem
 	float c = base * 0.62 + forma * 0.62;
-	float cob = mix(cobertura, cobertura * 0.62, noite);   // à noite o céu abre: estrelas e aurora
+	float cob = mix(cobertura, cobertura * 0.5, noite);   // à noite o céu abre: estrelas e aurora
 	return clamp((c - (1.02 - cob)) * 5.0, 0.0, 1.0);
 }
 vec4 nuvens(vec3 d) {
@@ -86,41 +86,60 @@ vec4 nuvens(vec3 d) {
 	return vec4(col, a);
 }
 
-// ---------- aurora: cortinas empilhadas ----------
-float tri(float x) { return abs(fract(x) - 0.5); }
-vec2 tri2(vec2 p) { return vec2(tri(p.x + tri(p.y * 2.0)), tri(p.y + tri(p.x * 2.0))); }
-float ruido_tri(vec2 p, float t) {
-	float z = 1.8; float z2 = 2.5; float r = 0.0;
-	p *= 0.9;
+// ---------- aurora ----------
+// Mesmo método do "Aurora sky shader" de BluePhoenix1 (godotshaders.com, CC0), que por sua vez
+// vem de "Auroras" de nimitz: 30 passos com jitter, ruído triangular e um degradê de cor por altura.
+uniform float aurora_brilho = 1.15;
+uniform float aurora_vel = 0.12;
+const float AU_ALT = 42.0;
+const float AU_ESC = 0.8;
+float tri(float x) { return clamp(abs(fract(x) - 0.5), 0.01, 0.49); }
+vec2 tri2(vec2 p) { return vec2(tri(p.x) + tri(p.y), tri(p.y + tri(p.x))); }
+float ruido_tri(vec2 p, float spd, float t) {
+	float z = 1.8; float z2 = 2.5; float rz = 0.0;
+	float a = t * spd; p = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * p;   // gira devagar
+	p *= 0.95;
 	vec2 bp = p;
-	for (int i = 0; i < 5; i++) {
+	for (int i = 0; i < 4; i++) {
 		vec2 dg = tri2(bp * 1.85) * 0.75;
-		dg = mat2(vec2(cos(t * 0.3), sin(t * 0.3)), vec2(-sin(t * 0.3), cos(t * 0.3))) * dg;
+		float r = t * spd;
+		dg = mat2(vec2(cos(r), sin(r)), vec2(-sin(r), cos(r))) * dg;
 		p -= dg / z2;
 		bp *= 1.3; z2 *= 0.45; z *= 0.42;
-		p *= 1.21 + (r - 1.0) * 0.02;
-		r += tri(p.x + tri(p.y)) * z;
-		p = mat2(vec2(0.95534, 0.29552), vec2(-0.29552, 0.95534)) * p * -1.0;
+		p *= 1.21 + (rz - 1.0) * 0.02;
+		rz += tri(p.x + tri(p.y)) * z;
+		p = mat2(vec2(-0.95534, -0.29552), vec2(0.29552, -0.95534)) * p;
 	}
-	return clamp(1.0 / pow(r * 29.0, 1.3), 0.0, 0.55);
+	return clamp(1.0 / pow(rz * 29.0, 1.3), 0.0, 0.55);
 }
-vec3 aurora_cor(vec3 d) {
-	if (d.y < 0.02) return vec3(0.0);
-	vec3 soma = vec3(0.0); vec3 ant = vec3(0.0);
-	float t = tempo * 0.06;
-	for (int i = 0; i < 36; i++) {
-		float fi = float(i);
-		float h = (0.8 + pow(fi, 1.4) * 0.002) / (d.y * 2.0 + 0.4);   // camadas cada vez mais altas
-		vec2 p = (d.xz * h) * vec2(1.0, 1.0) + vec2(0.0, 1.6);         // faixa mais ao norte (z+)
-		float n = ruido_tri(p, t);
-		vec3 cor = (sin(1.0 - vec3(2.15, -0.5, 1.2) + fi * 0.043) * 0.5 + 0.5);  // verde embaixo, rosa/violeta no alto
-		vec3 c = cor * n;
-		ant = mix(ant, c, 0.5);
-		soma += ant * exp2(-fi * 0.065 - 2.5) * smoothstep(0.0, 5.0, fi);
+// degradê: verde-água embaixo, ciano, violeta e magenta no alto
+vec3 au_degrade(float x) {
+	vec3 c0 = vec3(0.05, 0.95, 0.65); vec3 c1 = vec3(0.15, 0.85, 1.0); vec3 c2 = vec3(0.55, 0.35, 1.0); vec3 c3 = vec3(0.95, 0.30, 0.95);
+	x = clamp(x, 0.0, 1.0);
+	return x < 0.33 ? mix(c0, c1, x / 0.33) : (x < 0.66 ? mix(c1, c2, (x - 0.33) / 0.33) : mix(c2, c3, (x - 0.66) / 0.34));
+}
+vec3 aurora_cor_n(vec3 d, int passos) {
+	if (d.y < -0.1) return vec3(0.0);
+	float n = float(passos);
+	float jit = fract(sin(dot(d.xz, vec2(13.0, 78.0))) * 43758.5453);
+	float esc = AU_ALT / n;
+	vec3 soma = vec3(0.0); vec3 media = vec3(0.0);
+	float t = tempo * aurora_vel;
+	for (int i = 0; i < 30; i++) {
+		if (i >= passos) break;
+		float ds = (float(i) + jit) * esc;
+		float prof = (AU_ESC + pow(ds, 1.4) * 0.002) / (d.y * 2.0 + 0.4);
+		vec3 pos = prof * d;
+		float rn = ruido_tri(pos.zx, 0.06, t);
+		vec3 c = au_degrade(ds / AU_ALT) * rn;
+		media = mix(media, c, 0.5);
+		soma += media * exp2(-ds * 0.065 - 2.5) * smoothstep(0.0, 5.0, ds) * esc;
 	}
 	soma *= clamp(d.y * 15.0 + 0.4, 0.0, 1.0);
-	return soma * 1.8;
+	soma = pow(max(soma, vec3(0.0)) / 0.5, vec3(1.7)) * 0.5;   // mais contraste: cortinas definidas, céu escuro entre elas
+	return soma * aurora_brilho * 1.3;
 }
+vec3 aurora_cor(vec3 d) { return aurora_cor_n(d, 30); }
 
 // ---------- estrelas, sol, lua ----------
 vec3 estrelas(vec3 d) {
@@ -184,6 +203,9 @@ void sky() {
 		// luz ambiente: só a atmosfera, um pouco mais escura onde costuma haver nuvem
 		vec3 c = atmosfera(d);
 		if (d.y > 0.0) c = mix(c, mix(vec3(0.75, 0.8, 0.9), vec3(0.03, 0.04, 0.06), noite) * mix(vec3(1.0), cor_sol, 0.4), cobertura * 0.35);
+		// a aurora também ilumina o chão (versão barata, poucos passos)
+		float an = smoothstep(0.75, 1.0, noite) * aurora;
+		if (an > 0.001 && d.y > -0.1) c += aurora_cor_n(d, 10) * an * 0.45;
 		COLOR = d.y < 0.0 ? atmosfera(vec3(d.x, 0.0, d.z)) * 0.6 : c;
 	} else if (AT_HALF_RES_PASS) {
 		// metade da resolução: nuvens e aurora (as partes caras)

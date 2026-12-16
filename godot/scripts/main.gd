@@ -27,6 +27,7 @@ var hora := 9.0
 var ceu_mat: ShaderMaterial
 var env: Environment
 var lua: DirectionalLight3D
+var luz_aurora: DirectionalLight3D
 var noite_k := 0.0
 
 # ---------- gnomo ----------
@@ -104,6 +105,10 @@ func montar_ambiente() -> void:
 	lua.light_color = Color(0.62, 0.72, 1.0); lua.shadow_enabled = true; lua.directional_shadow_max_distance = 50.0
 	lua.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(lua)
+	# luz colorida da aurora: vem do norte, alto, sem sombra
+	luz_aurora = DirectionalLight3D.new(); luz_aurora.name = "LuzDaAurora"; luz_aurora.shadow_enabled = false
+	add_child(luz_aurora)
+	luz_aurora.look_at_from_position(Vector3.ZERO, -Vector3(0.0, 0.75, 0.66).normalized(), Vector3.UP)
 	cam = Camera3D.new(); cam.fov = 60.0; cam.near = 0.05; cam.far = 900.0; add_child(cam); cam.current = true
 
 func montar_chao() -> void:
@@ -376,7 +381,8 @@ func ciclo() -> void:
 	var alt := sol.y
 	noite_k = 1.0 - smoothstep(-0.2, 0.02, alt)
 	var poe := (1.0 - smoothstep(0.05, 0.32, alt)) * smoothstep(-0.22, -0.02, alt)
-	var cor_sol := Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.55, 0.22), smoothstep(0.35, 0.02, alt))
+	# cor do sol: branco ao meio-dia, dourado à tarde, laranja forte no nascer/pôr
+	var cor_sol := Color(1.0, 0.98, 0.94).lerp(Color(1.0, 0.78, 0.48), smoothstep(0.75, 0.3, alt)).lerp(Color(1.0, 0.45, 0.16), smoothstep(0.3, 0.02, alt))
 	ceu_mat.set_shader_parameter("sol_dir", sol)
 	ceu_mat.set_shader_parameter("lua_dir", lu)
 	ceu_mat.set_shader_parameter("cor_sol", Vector3(cor_sol.r, cor_sol.g, cor_sol.b))
@@ -389,18 +395,28 @@ func ciclo() -> void:
 	sun.visible = e_sol > 0.001
 	if sun.visible:
 		sun.look_at(sun.global_position - sol, Vector3.UP)
-		sun.light_color = cor_sol; sun.light_energy = 1.2 * e_sol
+		sun.light_color = cor_sol; sun.light_energy = lerpf(0.85, 1.35, smoothstep(0.1, 0.8, alt)) * e_sol
 	# lua (quando o sol some)
 	var e_lua := smoothstep(0.02, 0.15, lu.y) * noite_k
 	lua.visible = e_lua > 0.001
 	if lua.visible:
 		lua.look_at(lua.global_position - lu, Vector3.UP)
 		lua.light_energy = 0.12 * e_lua
-	# luz ambiente e névoa acompanham o céu
-	env.ambient_light_energy = lerpf(1.0, 0.45, noite_k)
-	var hor_dia := Color(0.55, 0.74, 0.95).lerp(Color(1.0, 0.62, 0.38), poe * 0.6)
-	var nev := hor_dia.lerp(Color(0.018, 0.035, 0.075), noite_k)
+	# aurora: luz verde-água/violeta que pulsa devagar
+	var an := smoothstep(0.75, 1.0, noite_k)
+	luz_aurora.visible = an > 0.001
+	if luz_aurora.visible:
+		var tt := ttime * 0.12
+		var cor_au := Color(0.1, 0.95, 0.75).lerp(Color(0.6, 0.35, 1.0), 0.5 + 0.5 * sin(tt * 1.3 + 0.7 * sin(tt * 0.37)))
+		luz_aurora.light_color = cor_au
+		luz_aurora.light_energy = 0.16 * an * (0.7 + 0.3 * sin(tt * 2.1) * sin(tt * 0.9 + 1.0))
+	# luz ambiente, névoa e exposição mudam bastante com o período
+	env.ambient_light_energy = lerpf(1.0, 0.6, noite_k)
+	var hor_dia := Color(0.55, 0.74, 0.95).lerp(Color(1.0, 0.55, 0.32), poe * 0.75)
+	var nev := hor_dia.lerp(Color(0.03, 0.03, 0.095).lerp(Color(0.04, 0.16, 0.14), an * 0.5), noite_k)
 	env.fog_light_color = nev.linear_to_srgb()
+	env.adjustment_saturation = lerpf(1.08, 1.25, poe) * lerpf(1.0, 1.1, noite_k)
+	env.tonemap_exposure = lerpf(1.05, 1.15, poe) * lerpf(1.0, 1.12, noite_k)
 	var hh24 := int(hora); var mm := int((hora - hh24) * 60.0)
 	if ui_hora: ui_hora.text = "%02d:%02d  %s" % [hh24, mm, "noite" if noite_k > 0.5 else ("amanhecer" if hora < 9.0 and poe > 0.05 else ("entardecer" if hora > 15.0 and poe > 0.05 else "dia"))]
 
