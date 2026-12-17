@@ -300,6 +300,13 @@ func montar_gnomo() -> void:
 	ap = gn.find_child("AnimationPlayer", true, false)
 	for n in ["Idle", "Walk"]:
 		ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	# "NoAr": a caminhada sem os pulinhos (sem subir o corpo e sem esticar/achatar), para o pulo em movimento
+	var noar: Animation = ap.get_animation("Walk").duplicate(true)
+	for t in range(noar.get_track_count() - 1, -1, -1):
+		var pth := str(noar.track_get_path(t)); var tp := noar.track_get_type(t)
+		if (pth.ends_with(":root") or pth.ends_with(":nose")) and tp == Animation.TYPE_POSITION_3D: noar.remove_track(t)
+		elif pth.ends_with(":body") and tp == Animation.TYPE_SCALE_3D: noar.remove_track(t)
+	ap.get_animation_library("").add_animation("NoAr", noar)
 	var jump: Animation = ap.get_animation("Jump")
 	for t in range(jump.get_track_count() - 1, -1, -1):
 		if str(jump.track_get_path(t)).ends_with(":root") and jump.track_get_type(t) == Animation.TYPE_POSITION_3D:
@@ -472,12 +479,11 @@ func step(dt: float) -> void:
 		else:
 			P.y = ny
 	land_t -= dt
-	# pulo em movimento: balança braços e pernas no ar (sobre a animação parada)
+	# pulo em movimento: braços e pernas balançam como na caminhada, sem os pulinhos, e abrem um pouco
 	if not P.ground and pulo_andando:
-		play("Idle", 0.15)
+		play("NoAr", 0.12, 1.5 if run else 1.0)
 	var alvo_salto := 1.0 if (not P.ground and pulo_andando) else 0.0
 	pose_salto.peso += (alvo_salto - pose_salto.peso) * minf(1.0, dt * (9.0 if alvo_salto > 0.0 else 14.0))
-	pose_salto.fase += dt * PoseSalto.VEL
 	# no ar, o vento puxa a ponta do chapéu para trás do movimento o tempo todo; no chão, solta
 	var vel := Vector3(P.x - pos_ant.x, P.y - pos_ant.y, P.z - pos_ant.z) / maxf(dt, 0.001)
 	pos_ant = Vector3(P.x, P.y, P.z)
