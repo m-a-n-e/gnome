@@ -247,6 +247,61 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "cog_jogo":
+		# o gnomo perto de alguns grupos de cogumelos espalhados pelo mundo
+		var achados: Array = []
+		for mmi in main.find_child("Cogumelos", true, false).get_children():
+			var mm: MultiMesh = mmi.multimesh
+			for i in mm.instance_count:
+				var t: Transform3D = mm.get_instance_transform(i)
+				if t.basis.get_scale().x > 1.4: achados.append(t.origin)
+		print("cogumelos grandes: ", achados.size())
+		for i in 4:
+			var o: Vector3 = achados[(i * 7) % achados.size()]
+			var dirc := Vector2(o.x, o.z).normalized()
+			main.P.x = o.x - dirc.x * 4.5; main.P.z = o.z - dirc.y * 4.5
+			main.P.y = Terreno.h(main.P.x, main.P.z); main.shown = main.P.y
+			main.out_yaw = atan2(-dirc.x, -dirc.y) + 0.5; main.out_pitch = 0.12; main.out_dist = 6.5; main.cam_ds = 6.5
+			main.P.face = atan2(dirc.x, dirc.y)
+			sim(0.3); await shot("cogj_%d" % i)
+	elif sc == "cogumelos":
+		# os três formatos como na referência (roxo, laranja, verde-água), fundo liso, câmera girando
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		for nm in ["Floresta", "FolhasCaindo", "Paredao"]:
+			var no = main.find_child(nm, true, false)
+			if no: no.visible = false
+		main.hero.visible = false
+		main.pos_mat.set_shader_parameter("desfoque_max", 0.0)
+		main.env.background_mode = Environment.BG_COLOR; main.env.background_color = Color(0.2, 0.2, 0.24)
+		main.find_child("Chao", true, false).visible = false
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		main.pronto = false
+		var base := Vector3(0, 50, 0)
+		var itens := [[0, Vector3(0, 0, 0), 1.0, Color(0.44, 0.3, 0.86), 0.3], [1, Vector3(0.75, 0, 0.55), 0.85, Color(1.0, 0.36, 0.2), 2.0], [2, Vector3(1.05, 0, -0.4), 0.75, Color(0.08, 0.52, 0.46), 4.0]]
+		for it in itens:
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
+			mm.mesh = main.cogumelo_malhas[it[0]]; mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D(Basis(Vector3.UP, it[4]).scaled(Vector3.ONE * it[2]), base + it[1]))
+			mm.set_instance_custom_data(0, Color(it[3].r, it[3].g, it[3].b, 0.5))
+			var no := MultiMeshInstance3D.new(); no.multimesh = mm; main.add_child(no)
+		var piso := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(30, 30); piso.mesh = pm
+		var mp := StandardMaterial3D.new(); mp.albedo_color = Color(0.22, 0.22, 0.26); piso.material_override = mp
+		piso.position = base; main.add_child(piso)
+		main.hora = 10.5; main.ciclo()
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 30; cam.current = true
+		var alvo := base + Vector3(0.45, 0.55, 0.05)
+		var j := 0
+		for a in [20, 70, 130, 200, 260, 320]:
+			for alt in [0.6, 2.2]:
+				var r := deg_to_rad(float(a))
+				cam.global_position = alvo + Vector3(sin(r) * 4.2, alt, cos(r) * 4.2)
+				cam.look_at(alvo)
+				for k in 3: await process_frame
+				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/cog_%02d.png" % j); j += 1
+		main.hora = 23.0; main.ciclo()
+		cam.global_position = alvo + Vector3(sin(0.35) * 4.2, 1.0, cos(0.35) * 4.2); cam.look_at(alvo)
+		for k in 3: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/cog_noite.png")
 	elif sc == "boneco":
 		# o gnomo sozinho (sem grama), girando a câmera em volta, em várias poses paradas
 		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false

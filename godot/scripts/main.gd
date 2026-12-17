@@ -15,6 +15,7 @@ var ap: AnimationPlayer
 var cur_anim := ""
 var chao_mat: ShaderMaterial
 var paredao_mats: Array = []
+var cogumelo_malhas: Array = []
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
@@ -81,6 +82,7 @@ func _ready() -> void:
 	if not OS.has_environment("SEM_PAREDAO"): montar_paredao()
 	montar_grama()
 	await montar_arvores()
+	montar_cogumelos()
 	montar_folhas_caindo()
 	montar_gnomo()
 	montar_ui()
@@ -141,6 +143,92 @@ func montar_chao() -> void:
 	mi.material_override = chao_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+const COG_CORES := [Color(0.44, 0.3, 0.86), Color(1.0, 0.36, 0.2), Color(0.08, 0.52, 0.46), Color(0.85, 0.12, 0.1),
+	Color(0.9, 0.3, 0.55), Color(0.2, 0.4, 0.9), Color(0.98, 0.62, 0.12)]
+const COG_R_CHAPEU := [0.71, 0.5, 0.38]   # raio do chapéu de cada formato (modelo de ~1 m)
+const COG_R_PE := [0.24, 0.155, 0.12]
+var cog_mats: Array = []
+
+func montar_cogumelos() -> void:
+	# três formatos (arte/cogumelos/gerar_cogumelos.py), cada um com chapéu e pé; a cor do chapéu vem
+	# de cada cogumelo (custom data da MultiMesh). Grupinhos perto das árvores e soltos no campo.
+	var cena: Node3D = (load("res://assets/cogumelos/cogumelos.glb") as PackedScene).instantiate()
+	var malhas: Array[ArrayMesh] = []
+	for k in 3:
+		var am := ArrayMesh.new()
+		for parte in ["Chapeu", "Pe"]:
+			var mi: MeshInstance3D = cena.find_child("Cog%d_%s" % [k + 1, parte], true, false)
+			var src: Mesh = mi.mesh
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(0))
+			var m := ShaderMaterial.new(); m.shader = load("res://shaders/cogumelo.gdshader")
+			var nome := "chapeu_%d" % (k + 1) if parte == "Chapeu" else "pe_%d" % (k + 1)
+			m.set_shader_parameter("chapeu", parte == "Chapeu")
+			m.set_shader_parameter("tex_cor", load("res://assets/cogumelos/%s.%s" % [nome, "png" if parte == "Chapeu" else "jpg"]))
+			m.set_shader_parameter("tex_normal", load("res://assets/cogumelos/%s_normal.jpg" % nome))
+			am.surface_set_material(am.get_surface_count() - 1, m); cog_mats.append(m)
+		malhas.append(am)
+	cena.free()
+	cogumelo_malhas = malhas
+	var rng := RandomNumberGenerator.new(); rng.seed = 99
+	var grupos := {}   # (célula de 80 m, formato) -> [[transform, cor]]
+	var postos: Array = []   # [pos, raio] já ocupados
+	var n_grupos := 0
+	var tentativas := 0
+	while n_grupos < 160 and tentativas < 4000:
+		tentativas += 1
+		var c: Vector2
+		if rng.randf() < 0.6 and not troncos.is_empty():
+			var tr: Array = troncos[rng.randi() % troncos.size()]
+			var ang := rng.randf() * TAU
+			c = tr[0] + Vector2(cos(ang), sin(ang)) * (float(tr[1]) + rng.randf_range(1.2, 4.0))
+		else:
+			c = Vector2(rng.randf_range(-230, 230), rng.randf_range(-230, 230))
+		if c.length() > Paredao.limite(Paredao.ang(c.x, c.y)) - 4.0 or c.length() < 6.0: continue
+		var livre := true
+		for t in troncos:
+			if c.distance_to(t[0]) < float(t[1]) + 1.0: livre = false; break
+		if not livre: continue
+		n_grupos += 1
+		var n: int = [1, 1, 2, 2, 3, 3, 3, 4, 5][rng.randi() % 9]
+		var esc_grande := rng.randf_range(1.0, 2.2) if rng.randf() > 0.18 else rng.randf_range(2.4, 3.6)
+		var cor_grupo: Color = COG_CORES[rng.randi() % COG_CORES.size()]
+		for i in n:
+			var f := rng.randi() % 3
+			var esc := esc_grande if i == 0 else esc_grande * rng.randf_range(0.35, 0.8)
+			var p := c
+			if i > 0:
+				var ok := false
+				for tt in 12:
+					var ang := rng.randf() * TAU
+					p = c + Vector2(cos(ang), sin(ang)) * esc_grande * rng.randf_range(0.5, 1.2)
+					ok = true
+					for q in postos:
+						if p.distance_to(q[0]) < (float(q[1]) + COG_R_CHAPEU[f] * esc) * 0.85: ok = false; break
+					if ok: break
+				if not ok: continue
+			postos.append([p, COG_R_CHAPEU[f] * esc])
+			var cor: Color = cor_grupo if rng.randf() < 0.6 else COG_CORES[rng.randi() % COG_CORES.size()]
+			var b := Basis(Vector3.UP, rng.randf() * TAU)
+			b = Basis(Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5).normalized(), rng.randf() * 0.12) * b
+			var y := Terreno.h(p.x, p.y) - 0.03 * esc
+			var trf := Transform3D(b.scaled(Vector3.ONE * esc), Vector3(p.x, y, p.y))
+			var chave := Vector3i(int(floor(p.x / 80.0)), int(floor(p.y / 80.0)), f)
+			if not grupos.has(chave): grupos[chave] = []
+			grupos[chave].append([trf, Color(cor.r, cor.g, cor.b, rng.randf_range(0.02, 1.0))])
+			# os grandes seguram o gnomo (o pé, como um tronco)
+			if COG_R_PE[f] * esc > 0.12: troncos.append([p, COG_R_PE[f] * esc])
+	var no_pai := Node3D.new(); no_pai.name = "Cogumelos"; add_child(no_pai)
+	for chave in grupos:
+		var lista: Array = grupos[chave]
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
+		mm.mesh = malhas[chave.z]; mm.instance_count = lista.size()
+		for i in lista.size():
+			mm.set_instance_transform(i, lista[i][0]); mm.set_instance_custom_data(i, lista[i][1])
+		var no := MultiMeshInstance3D.new(); no.multimesh = mm
+		no.visibility_range_end = 100.0; no.visibility_range_end_margin = 15.0
+		no.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		no_pai.add_child(no)
 
 func montar_paredao() -> void:
 	# paredão de terra e pedras em volta do mundo (malha: arte/paredao/gerar_paredao.py; forma: paredao.gd)
@@ -884,6 +972,7 @@ func ciclo() -> void:
 	ceu_mat.set_shader_parameter("lua_dir", lu)
 	ceu_mat.set_shader_parameter("cor_sol", Vector3(cor_sol.r, cor_sol.g, cor_sol.b))
 	ceu_mat.set_shader_parameter("noite", noite_k)
+	for m in cog_mats: m.set_shader_parameter("noite", noite_k)
 	ceu_mat.set_shader_parameter("poente", poe)
 	ceu_mat.set_shader_parameter("giro_estrelas", hora / 24.0 * TAU)
 	ceu_mat.set_shader_parameter("tempo", ttime)

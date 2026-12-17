@@ -69,3 +69,13 @@ Um paredão de terra e pedras com grama no topo contorna o mundo inteiro (raio ~
 - **No jogo** (`montar_paredao()` em `main.gd`): ~2200 pedregulhos meio enterrados na rampa, tufos de grama (`shaders/grama_borda.gdshader`) pendendo da beirada e em grupos na rampa, e ~150 árvores no platô lá em cima.
 - Para refazer: `python3 arte/paredao/gerar_texturas.py assets/paredao` e `python3 arte/paredao/gerar_paredao.py $PWD/assets/paredao/paredao.glb`, depois reimportar. `SEM_PAREDAO=1` roda o jogo sem ele (comparação de desempenho).
 
+### Cogumelos
+Três formatos de cogumelo estilizado, como pintados à mão (`arte/cogumelos/gerar_cogumelos.py`, Blender como módulo Python → `assets/cogumelos/`), cada um com **chapéu** (por cima, aba e lamelas por baixo) e **pé** como malhas separadas:
+1. **largo**: chapéu largo e baixo com aba evasê e beirada enrolada, pé gordo;
+2. **redondo**: chapéu de sino, pé curto e curvo;
+3. **cônico**: chapéu alto e pontudo, pé fino e comprido.
+
+Texturas geradas pelo mesmo script: o chapéu é uma textura de "pintura" RGBA (R tom, G bolinhas, B lamelas, A oclusão) e a **cor vem de cada cogumelo** no jogo, então o mesmo modelo sai roxo, laranja, verde-água, vermelho, rosa, azul ou amarelo; as bolinhas são posicionadas na superfície 3D (não esticam). O pé é creme com sulcos pintados e um brilho quente embaixo. `shaders/cogumelo.gdshader` faz as sombras puxarem para o frio e as luzes para o quente, e à noite as bolinhas brilham de leve. Prévia: `arte/cogumelos/render_cogumelos.jpg`.
+
+No jogo (`montar_cogumelos()` em `main.gd`): ~160 grupinhos de 1 a 5 (perto das árvores e soltos no campo), de bem pequenos a gigantes maiores que o gnomo; os grandes seguram o gnomo pelo pé, como um tronco. Para refazer: `python3 arte/cogumelos/gerar_cogumelos.py $PWD` e reimportar.
+
