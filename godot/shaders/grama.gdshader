@@ -31,6 +31,8 @@ uniform vec4 seg_a[128];
 uniform vec4 seg_b[128];
 uniform int seg_n = 0;
 uniform vec4 seg_caixa = vec4(0.0);  // (minx, minz, maxx, maxz) de todos os segmentos
+uniform vec4 casa_ret = vec4(0.0, 0.0, 0.0, 0.0);   // (x, z do centro, meia largura x, z) da casa
+uniform float casa_ang = 0.0;
 
 varying vec3 v_cor;
 varying vec3 v_n;
@@ -59,6 +61,12 @@ void vertex() {
 	float hgt = altura * (0.6 + 0.6 * r1) * (0.7 + 0.6 * tufo) * mix(0.35, 1.0, vis);
 	hgt *= 1.0 - smoothstep(RF - 18.0, RF, dist);
 	hgt *= step(0.001, vis);
+	// dentro da casa (e embaixo dos degraus) não tem grama
+	{
+		vec2 d = root - casa_ret.xy;
+		vec2 l = vec2(cos(casa_ang) * d.x - sin(casa_ang) * d.y, sin(casa_ang) * d.x + cos(casa_ang) * d.y);
+		if (abs(l.x) < casa_ret.z && abs(l.y) < casa_ret.w) hgt = 0.0;
+	}
 	float gy = terreno_h(root);
 
 	// direção da folha e inclinação natural

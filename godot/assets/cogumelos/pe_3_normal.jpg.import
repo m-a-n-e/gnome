@@ -3,23 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dw3bjecg4oxnd"
-path.s3tc="res://.godot/imported/pe_3_normal.jpg-be8fcc1e3bf1b0180b6891e2307cc128.s3tc.ctex"
+path="res://.godot/imported/pe_3_normal.jpg-be8fcc1e3bf1b0180b6891e2307cc128.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/cogumelos/pe_3_normal.jpg"
-dest_files=["res://.godot/imported/pe_3_normal.jpg-be8fcc1e3bf1b0180b6891e2307cc128.s3tc.ctex"]
+dest_files=["res://.godot/imported/pe_3_normal.jpg-be8fcc1e3bf1b0180b6891e2307cc128.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

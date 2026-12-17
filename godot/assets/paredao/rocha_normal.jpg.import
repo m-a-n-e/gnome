@@ -3,23 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cegq184mgg01r"
-path.s3tc="res://.godot/imported/rocha_normal.jpg-7492b679429f834aa239cd6594c95920.s3tc.ctex"
+path="res://.godot/imported/rocha_normal.jpg-7492b679429f834aa239cd6594c95920.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/paredao/rocha_normal.jpg"
-dest_files=["res://.godot/imported/rocha_normal.jpg-7492b679429f834aa239cd6594c95920.s3tc.ctex"]
+dest_files=["res://.godot/imported/rocha_normal.jpg-7492b679429f834aa239cd6594c95920.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.78
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

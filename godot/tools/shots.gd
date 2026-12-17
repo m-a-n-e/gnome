@@ -247,6 +247,37 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "casa":
+		# a casa de vários lados (de dia), à noite, e o gnomo chegando na porta (ela abre)
+		var ct: Transform3D = main.casa.global_transform
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 50; cam.current = true
+		main.pronto = false
+		var fotos := [["frente", Vector3(2.5, 2.8, 12.5)], ["lado", Vector3(11.0, 3.5, 6.5)], ["fundo", Vector3(-6.0, 3.0, -11.0)], ["esquerda", Vector3(-11.0, 2.5, 3.0)]]
+		var gn := ct * Vector3(-0.3, 0, 7.0)
+		main.P.x = gn.x; main.P.z = gn.z; main.P.y = Terreno.h(gn.x, gn.z); main.shown = main.P.y
+		main.P.face = atan2(ct.origin.x - gn.x, ct.origin.z - gn.z)
+		sim(0.2)
+		for hora in [10.0, 22.5]:
+			main.hora = hora; main.ciclo()
+			for f in fotos:
+				cam.global_position = ct * f[1]; cam.look_at(ct * Vector3(0, 3.0, 0))
+				for k in 4: await process_frame
+				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/casa_%s_%d.png" % [f[0], int(hora)])
+				print("foto casa ", f[0], hora)
+		# o gnomo na porta: ela abre
+		main.hora = 16.0; main.ciclo()
+		var pt := ct * Vector3(-0.55, 0, 4.4)
+		main.P.x = pt.x; main.P.z = pt.z; main.P.y = Terreno.h(pt.x, pt.z); main.shown = main.P.y
+		main.P.face = atan2(ct.origin.x - pt.x, ct.origin.z - pt.z)
+		for k in 80: main.casa_atualiza(0.03)
+		sim(0.1)
+		cam.global_position = ct * Vector3(1.6, 2.2, 7.5); cam.look_at(ct * Vector3(-0.5, 1.6, 2.0))
+		for k in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/casa_porta.png")
+		# perto da janela, de dia: dá para ver dentro?
+		cam.global_position = ct * Vector3(1.5, 2.0, 3.6); cam.look_at(ct * Vector3(1.2, 1.6, 0.0))
+		for k in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/casa_janela.png")
 	elif sc == "camera_arvore":
 		# gnomo encostado num tronco, câmera querendo ficar atrás do tronco
 		var tr: Array = main.troncos[3]
