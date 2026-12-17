@@ -56,3 +56,7 @@ No jogo (`main.gd`) o pulo espera ~0,11 s de antecipação antes de sair do chã
 O chapéu (`chapeu()` em `arte/gnomo/modelar.py`) não é mais um cone perfeito: tem calombos largos e suaves, um amassado leve de lado, aba levemente ondulada e enrolada para fora, e a ponta pende um pouco para o lado e para trás. Na altura da cabeça as deformações só empurram para fora, para a cabeça não atravessar.
 O balanço ficou mais solto (`main.gd`): `BARBA_RIGIDEZ` 4.5, `CHAPEU_RIGIDEZ` 1.2, menos arrasto nas duas molas, e a ponta do chapéu leva vento também correndo no chão. A parte vertical do vento no pulo é reduzida e limitada para a ponta não dobrar inteira.
 
+### Texturas de tecido
+`arte/tecidos/gerar_tecidos.py` gera em `assets/tecidos/` quatro tecidos que repetem sem emenda (cor em cinza + mapa normal): **la_batida** (chapéu: trama miúda com muitos fiapos), **sarja** (casaco e mangas: diagonais de sarja de lã), **malha** (punhos e barra: malha canelada) e **lona** (mochila). Em `materiais_gnomo()` (`main.gd`) cada material de roupa recebe o seu por projeção triplanar (tabela `tecidos`: textura, repetições por metro, força do relevo); a cor da peça continua vindo de `GNOMO_CORES`.
+Para mudar um tecido: edite o script, rode `python3 arte/tecidos/gerar_tecidos.py assets/tecidos` e reimporte (os `.import` já estão com mipmaps e mapa normal ligados).
+

@@ -473,6 +473,14 @@ func materiais_gnomo() -> Dictionary:
 		tx.bump_strength = forca; tx.width = 256; tx.height = 256
 		return tx
 	var t_feltro: NoiseTexture2D = fibra.call(0.09, 6.0)
+	# tecidos (arte/tecidos/gerar_tecidos.py): cor em cinza que multiplica a cor da peça + relevo dos fios.
+	# [textura, repetições por metro do modelo, força do relevo]
+	var tecidos := {
+		"Feltro_Vermelho": ["la_batida", 2.2, 1.0],   # chapéu: lã batida com fiapos
+		"Feltro_Marrom": ["sarja", 2.6, 1.0],         # casaco e mangas: sarja de lã
+		"Feltro_Creme": ["malha", 3.2, 1.0],          # punhos e barra: malha canelada
+		"Lona": ["lona", 3.0, 0.9],                    # mochila
+	}
 	var t_fino: NoiseTexture2D = fibra.call(0.05, 3.0)
 	var out := {}
 	for nome in GNOMO_CORES:
@@ -505,6 +513,15 @@ func materiais_gnomo() -> Dictionary:
 				m.roughness = 0.92
 				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.35
 				m.uv1_triplanar = true; m.uv1_scale = Vector3(14, 14, 14)
+		if tecidos.has(nome):
+			# o tecido substitui o ruído genérico de fibras
+			var tc: Array = tecidos[nome]
+			m.albedo_texture = load("res://assets/tecidos/%s_cor.png" % tc[0])
+			m.normal_texture = load("res://assets/tecidos/%s_normal.png" % tc[0])
+			m.normal_enabled = true; m.normal_scale = tc[2]
+			m.albedo_color = Color(cor.r / 0.88, cor.g / 0.88, cor.b / 0.88)   # compensa a média da textura
+			m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * tc[1]; m.uv1_triplanar_sharpness = 5.0
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		out[nome] = m
 	return out
 
