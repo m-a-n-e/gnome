@@ -118,6 +118,21 @@ func _init() -> void:
 		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 45
 		var sk: Skeleton3D = main.hero.find_child("Skeleton3D", true, false)
 		var h3 := sk.find_bone("hat3")
+		if OS.get_cmdline_user_args().size() > 1:
+			# pulo correndo visto de lado
+			for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+			Input.action_press("move_forward"); Input.action_press("run")
+			for k in 40: await process_frame
+			main.jump_q = true
+			for j in 6:
+				for k in 4: await process_frame
+				print("salto ", j, " no chão ", main.P.ground, " peso ", main.pose_salto.peso)
+				var ht2: Transform3D = main.hero.global_transform
+				cam.global_position = ht2.origin + ht2.basis * Vector3(3.0, 0.9, 0.3); cam.look_at(ht2.origin + Vector3(0, 0.8, 0)); cam.current = true
+				await process_frame
+				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/salto_%d.png" % j)
+			Input.action_release("move_forward"); Input.action_release("run")
+			quit(); return
 		var seq := [["move_forward", 0.6], ["move_forward", 0.6], ["", 0.25], ["", 0.25], ["", 0.6], ["move_left", 0.3], ["move_left", 0.3], ["", 0.4]]
 		var i := 0
 		for e in seq:

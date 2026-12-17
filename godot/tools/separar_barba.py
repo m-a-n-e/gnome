@@ -85,7 +85,8 @@ for _ in range(6):
     tc = novo_tc
 # entre os olhos e o nariz é pele (o branco que sobrava ali parecia um buraco)
 ct = P[I].mean(1)
-tc[(tc == 2) & ((ct[:, 1] > 0.74) | ((ct[:, 1] > 0.69) & (np.abs(ct[:, 0]) > 0.1))) & (ct[:, 2] > 0.12) & (np.abs(ct[:, 0]) < 0.3)] = 4
+ax_ = np.abs(ct[:, 0])
+tc[(tc == 2) & (ct[:, 2] > 0.12) & (((ct[:, 1] > 0.745) & (ax_ < 0.3)) | ((ct[:, 1] > 0.70) & (ax_ > 0.07) & (ax_ < 0.16) & (ct[:, 2] > 0.25)))] = 4
 # vértice compartilhado por triângulos de cores diferentes é duplicado (borda nítida)
 chave = {}; novos_v = []; I2 = np.zeros_like(I)
 for ti, t in enumerate(I):

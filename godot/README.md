@@ -22,5 +22,5 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 
 ## Chapéu e pulo
 - A ponta do chapéu (`hat2 → hat3`) é uma corrente de mola sem gravidade (`montar_barba()`, `CHAPEU_RIGIDEZ`): tomba para o lado oposto quando o gnomo anda, vira ou pula.
-- Pulo em movimento: as pernas seguem com a animação de andar (ou de correr, com Shift) no ar e não há animação de aterrissagem; pulo parado usa a animação de pulo.
+- Pulo em movimento: `scripts/pose_salto.gd` (um SkeletonModifier3D) inclina o corpo para a frente e estica braços e pernas um pouco para trás, como se o gnomo se jogasse para a frente; ajuste em `INCLINA`, `MAO`, `PE`. Pulo parado usa a animação de pulo.
 - Entre os olhos e o nariz a malha é pintada de pele (`separar_barba.py`).

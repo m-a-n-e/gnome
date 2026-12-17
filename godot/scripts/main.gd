@@ -16,6 +16,7 @@ var chao_mat: ShaderMaterial
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
+var pose_salto: PoseSalto
 var chapeu: SpringBoneSimulator3D
 const CHAPEU_RIGIDEZ := 2.0
 const BARBA_RIGIDEZ := 10.0
@@ -308,6 +309,8 @@ func montar_gnomo() -> void:
 		var mi := m as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mi.set_surface_override_material(0, cores)
+	pose_salto = PoseSalto.new(); pose_salto.name = "PoseSalto"
+	gn.find_child("Skeleton3D", true, false).add_child(pose_salto)   # antes das molas, que reagem a ela
 	montar_barba(gn.find_child("Skeleton3D", true, false))
 	# as animações do modelo balançam bastante o osso da barba: fica só uma parte desse movimento
 	var sk: Skeleton3D = gn.find_child("Skeleton3D", true, false)
@@ -466,8 +469,11 @@ func step(dt: float) -> void:
 		else:
 			P.y = ny
 	land_t -= dt
+	# pulo em movimento: pose de se jogar para a frente (sobre a animação parada)
 	if not P.ground and pulo_andando:
-		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
+		play("Idle", 0.15)
+	var alvo_salto := 1.0 if (not P.ground and pulo_andando) else 0.0
+	pose_salto.peso += (alvo_salto - pose_salto.peso) * minf(1.0, dt * (9.0 if alvo_salto > 0.0 else 14.0))
 	if P.ground and (land_t <= 0 or len_ > 0):
 		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
 	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y
