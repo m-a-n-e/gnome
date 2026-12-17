@@ -33,3 +33,6 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 - Folhas caindo: 18 emissores de partículas vão sempre para as árvores mais perto do gnomo (`montar_folhas_caindo()`, `atualizar_folhas()`).
 - Noite de aurora: volta a ter nuvens, poucas (`cobertura_noite` 0,27), atrás da aurora.
 - Andando com S (em direção à câmera) a câmera não tenta mais dar a volta para trás do gnomo.
+- Corpo molinho (`scripts/corpo_mole.gd` + molas no `main.gd`): o corpo estica ao sair do chão e no ar, achata ao cair e balança para trás/frente/lados com a inércia (arrancada, freada, curvas).
+- Troca suave entre árvore completa e cartão: entre `LONGE-LONGE_FAIXA` e `LONGE+LONGE_FAIXA` uma some e a outra aparece num pontilhado complementar (shader da árvore + `distance_fade` do cartão).
+- Profundidade de campo: a borda das árvores contra o céu também desfoca (antes ficavam nítidas).

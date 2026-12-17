@@ -187,6 +187,20 @@ func _init() -> void:
 		for j in 2:
 			for k in (150 if j == 0 else 20): await process_frame
 			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/folhas_%d.png" % j)
+	elif sc == "mole":
+		# números do corpo molinho: pulo parado, arrancada, pulo correndo, freada
+		var log := []
+		var reg := func(nm: String, n: int):
+			var mx_e := 0.0; var mn_e := 0.0; var mx_i := 0.0
+			for k in n:
+				main.step(1.0 / 60.0)
+				mx_e = maxf(mx_e, main.mole_e); mn_e = minf(mn_e, main.mole_e); mx_i = maxf(mx_i, rad_to_deg(main.mole_i.length()))
+			log.append("%s: estica até %+.2f, achata até %+.2f, inclina até %.1f°" % [nm, mx_e, mn_e, mx_i])
+		main.jump_q = true; reg.call("pulo parado", 120)
+		Input.action_press("move_forward"); Input.action_press("run"); reg.call("arrancada", 60)
+		main.jump_q = true; reg.call("pulo correndo", 90)
+		Input.action_release("move_forward"); Input.action_release("run"); reg.call("freada", 60)
+		for l in log: print(l)
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")

@@ -1,5 +1,5 @@
 // Pós-processamento numa passada só, num quadrado que cobre a tela:
-//  - profundidade de campo: desfoca o que está longe (árvores distantes), mas nunca o céu
+//  - profundidade de campo: desfoca o que está longe (árvores distantes), mas o céu em si fica nítido
 //    (estrelas, lua e nuvens ficam nítidas)
 //  - aberração cromática bem leve nas bordas
 //  - tom dividido: sombras um pouco azuladas, luzes um pouco quentes
@@ -64,7 +64,9 @@ void fragment() {
 		for (int i = 0; i < 16; i++) {
 			vec2 o = uv + DISCO[i] * r * px;
 			float zi = dist_linear(o, INV_PROJECTION_MATRIX);
-			float w = (zi < 0.0) ? 0.0 : clamp(coc(zi) * 1.5, 0.0, 1.0);
+			// o céu entra como fundo (assim a borda das árvores contra o céu também desfoca);
+			// só o que está mais perto que o foco fica de fora (sem halos)
+			float w = (zi < 0.0) ? 1.0 : clamp(coc(zi) * 1.5, 0.0, 1.0);
 			if (i == 0) w = 1.0;
 			soma += limpa(textureLod(tela, o, 0.0).rgb) * w; peso += w;
 		}

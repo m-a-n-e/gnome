@@ -18,6 +18,10 @@ var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
 var pose_salto: PoseSalto
+var corpo_mole: CorpoMole
+var mole_e := 0.0; var mole_ev := 0.0          # estica/achata e sua velocidade
+var mole_i := Vector2.ZERO; var mole_iv := Vector2.ZERO   # inclinação e sua velocidade
+var vel_ant := Vector3.ZERO
 const PASSO_NO_AR := 0.6   # tamanho do passo das pernas no ar (1 = igual à caminhada)
 const BOTA_TAM := Vector3(0.12, 0.07, 0.17)   # meia-largura, meia-altura, meio-comprimento
 const BOTA_POS := Vector3(0.0, 0.0, 0.06)
@@ -182,6 +186,7 @@ const ARVORES := [
 	{nome = "Walnut", peso = 2, tronco = 0.5},
 ]
 const LONGE := 75.0   # a partir daqui cada árvore vira um "cartão" (impostor) bem mais leve
+const LONGE_FAIXA := 12.0   # a troca acontece aos poucos (pontilhado) entre LONGE-FAIXA e LONGE+FAIXA
 
 func modelo_arvore(nome: String, mats: Dictionary) -> Dictionary:
 	# malhas tiradas do pacote por tools/extrair_arvores.gd (texturas comprimidas, casca virada do lado certo)
@@ -200,6 +205,7 @@ func modelo_arvore(nome: String, mats: Dictionary) -> Dictionary:
 				m.set_shader_parameter("tex_normal", orig.normal_texture); m.set_shader_parameter("tem_normal", true)
 			m.set_shader_parameter("altura", alt)
 			m.set_shader_parameter("corte", orig.alpha_scissor_threshold)
+			m.set_shader_parameter("lod_min", LONGE - LONGE_FAIXA); m.set_shader_parameter("lod_max", LONGE + LONGE_FAIXA)
 			mats[chave] = m
 		lista.append(mats[chave])
 	return {mesh = mesh, mats = lista, alt = alt}
@@ -231,13 +237,12 @@ func montar_arvores() -> void:
 		for i in md.mats.size(): n.set_surface_override_material(i, md.mats[i])
 		n.rotation.y = rng.randf() * TAU
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		n.visibility_range_end = LONGE; n.visibility_range_end_margin = 10.0
-		n.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		n.visibility_range_end = LONGE + LONGE_FAIXA + 3.0   # o sumiço suave é feito no shader
 		base.add_child(n)
 		# longe: um quadrado só, com a foto da árvore
 		var c := MeshInstance3D.new(); c.mesh = md.foto.mesh; c.material_override = md.foto.mat
 		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		c.visibility_range_begin = LONGE; c.visibility_range_begin_margin = 10.0
+		c.visibility_range_begin = LONGE - LONGE_FAIXA - 3.0   # o aparecimento suave é feito no material
 		c.visibility_range_end = 420.0; c.visibility_range_end_margin = 40.0
 		c.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		base.add_child(c)
@@ -379,6 +384,9 @@ func fotografar(md: Dictionary) -> Dictionary:
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED; mat.roughness = 1.0; mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	# aparece pontilhado entre LONGE-FAIXA e LONGE+FAIXA, no padrão complementar ao do modelo completo
+	mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_OBJECT_DITHER
+	mat.distance_fade_min_distance = LONGE - LONGE_FAIXA; mat.distance_fade_max_distance = LONGE + LONGE_FAIXA
 	var q := QuadMesh.new(); q.size = Vector2(tam, tam); q.center_offset = Vector3(-aabb.get_center().x, cy, 0)
 	return {mesh = q, mat = mat}
 
@@ -432,6 +440,8 @@ func montar_gnomo() -> void:
 		bota.mesh = bota_mesh; bota.material_override = bota_mat
 		bota.scale = BOTA_TAM; bota.position = BOTA_POS
 		ba.add_child(bota)
+	corpo_mole = CorpoMole.new(); corpo_mole.name = "CorpoMole"
+	gn.find_child("Skeleton3D", true, false).add_child(corpo_mole)
 	pose_salto = PoseSalto.new(); pose_salto.name = "PoseSalto"
 	gn.find_child("Skeleton3D", true, false).add_child(pose_salto)   # antes das molas, que reagem a ela
 	montar_barba(gn.find_child("Skeleton3D", true, false))
@@ -577,6 +587,7 @@ func step(dt: float) -> void:
 		# pulando em movimento, as pernas seguem andando/correndo no ar; parado, usa a animação de pulo
 		pulo_andando = len_ > 0
 		P.vy = VJ; P.ground = false; land_t = 0.0
+		mole_ev += 2.6   # estica ao sair do chão
 		if not pulo_andando: play("Jump", 0.05, 0.9, 0.32)
 	jump_q = false
 	var g := Terreno.h(P.x, P.z)
@@ -586,6 +597,7 @@ func step(dt: float) -> void:
 		P.ground = false; P.vy -= G * dt
 		var ny: float = P.y + P.vy * dt
 		if P.vy <= 0 and ny <= g:
+			mole_ev -= 2.4 + absf(P.vy) * 0.25   # achata ao cair
 			P.y = g; P.vy = 0.0; P.ground = true; var foi_andando := pulo_andando; pulo_andando = false
 			if not foi_andando and len_ == 0: play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
 			pisada(0.9, 7.0)   # ao cair, a grama em volta abaixa de uma vez
@@ -600,6 +612,21 @@ func step(dt: float) -> void:
 	# no ar, o vento puxa a ponta do chapéu para trás do movimento o tempo todo; no chão, solta
 	var vel := Vector3(P.x - pos_ant.x, P.y - pos_ant.y, P.z - pos_ant.z) / maxf(dt, 0.001)
 	pos_ant = Vector3(P.x, P.y, P.z)
+	# corpo molinho: molas para esticar/achatar e balançar o tronco
+	var ac := (vel - vel_ant) / maxf(dt, 0.001)
+	vel_ant = vel
+	var loc := hero.global_transform.basis.inverse() * Vector3(ac.x, 0.0, ac.z)
+	var alvo_e := 0.0 if P.ground else clampf(absf(P.vy) * 0.022, 0.0, 0.16)
+	mole_ev += (170.0 * (alvo_e - mole_e) - 9.0 * mole_ev) * dt
+	mole_e += mole_ev * dt
+	var alvo_i := Vector2(0.0, 0.12 if (not P.ground and pulo_andando) else 0.0)
+	# a inércia deixa o topo para trás: acelerando para a frente inclina para trás, freando vai para a frente,
+	# virando tomba para fora da curva
+	var empurra := Vector2(loc.x, -loc.z).limit_length(60.0) * 0.9
+	mole_iv += (110.0 * (alvo_i - mole_i) - 8.0 * mole_iv + empurra) * dt
+	mole_i += mole_iv * dt
+	mole_i = mole_i.limit_length(0.45)
+	corpo_mole.estica = mole_e; corpo_mole.inclina = mole_i
 	var vento := Vector3.ZERO if P.ground else -vel * CHAPEU_VENTO
 	vento_chapeu = vento_chapeu.lerp(vento, minf(1.0, dt * 10.0))
 	chapeu.external_force = vento_chapeu
