@@ -15,7 +15,8 @@ var cur_anim := ""
 var chao_mat: ShaderMaterial
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
-const BARBA_RIGIDEZ := 1.5
+const BARBA_RIGIDEZ := 4.5
+const BARBA_ANIM := 0.3   # quanto do balanço da barba que vem das animações fica (0 a 1)
 var troncos: Array = []  # [Vector2 posição, raio] para o gnomo não atravessar
 var ui_dica: Label
 var ui_hora: Label
@@ -305,6 +306,19 @@ func montar_gnomo() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mi.set_surface_override_material(0, cores)
 	montar_barba(gn.find_child("Skeleton3D", true, false))
+	# as animações do modelo balançam bastante o osso da barba: fica só uma parte desse movimento
+	var sk: Skeleton3D = gn.find_child("Skeleton3D", true, false)
+	var rest: Transform3D = sk.get_bone_rest(sk.find_bone("beard"))
+	for n in ap.get_animation_list():
+		var an: Animation = ap.get_animation(n)
+		for t in an.get_track_count():
+			if not str(an.track_get_path(t)).ends_with(":beard"): continue
+			for k in an.track_get_key_count(t):
+				var v = an.track_get_key_value(t, k)
+				if an.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+					an.track_set_key_value(t, k, rest.basis.get_rotation_quaternion().slerp(v, BARBA_ANIM))
+				elif an.track_get_type(t) == Animation.TYPE_POSITION_3D:
+					an.track_set_key_value(t, k, rest.origin.lerp(v, BARBA_ANIM))
 	play("Idle")
 
 func montar_barba(sk: Skeleton3D) -> void:
@@ -320,7 +334,7 @@ func montar_barba(sk: Skeleton3D) -> void:
 	barba.set_end_bone_length(0, 0.15)
 	barba.set_radius(0, 0.045)
 	barba.set_stiffness(0, BARBA_RIGIDEZ)
-	barba.set_drag(0, 0.4)
+	barba.set_drag(0, 0.75)
 	barba.set_gravity(0, 1.0)
 	barba.set_gravity_direction(0, Vector3.DOWN)
 	# a barba não entra na barriga

@@ -59,7 +59,7 @@ func _init() -> void:
 			elif f[1] == "move_forward": Input.action_press("move_forward")
 			elif f[1] == "jump": main.jump_q = true
 			else: Input.action_release("move_forward"); Input.action_release("run")
-			var t := 0.0; var mx := 0.0; var fotos := 0
+			var t := 0.0; var mx := 0.0; var mxa := 0.0; var fotos := 0
 			while t < f[2]:
 				await process_frame
 				var dt := get_root().get_process_delta_time() if false else 1.0 / 60.0
@@ -68,11 +68,14 @@ func _init() -> void:
 				cam.global_position = ht * Vector3(2.6 if fotos % 2 == 0 else 1.7, 0.75, 0.6 if fotos % 2 == 0 else 2.2)
 				cam.look_at(ht * Vector3(0, 0.55, 0.2)); cam.current = true
 				var r: Vector3 = sk.get_bone_global_pose(b3).origin - sk.get_bone_global_pose(b1).origin
-				var ang := rad_to_deg(r.angle_to(r0)); mx = maxf(mx, ang)
+				var bb: Basis = sk.get_bone_global_pose(sk.find_bone("beard")).basis
+				var bo: Basis = sk.get_bone_global_pose(sk.find_bone("body")).basis
+				var ang := rad_to_deg(r.angle_to(bb * r0)); mx = maxf(mx, ang)
+				mxa = maxf(mxa, rad_to_deg((bo * r0).angle_to(bb * r0)))
 				if t > f[2] * 0.3 * (fotos + 1) and fotos < 3:
 					fotos += 1
 					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/barba_%s_%d.png" % [f[0], fotos])
-			log += "%s: balanço máx %.1f°\n" % [f[0], mx]
+			log += "%s: mola %.1f°, animação do osso da barba %.1f°\n" % [f[0], mx, mxa]
 		print(log)
 		Input.action_release("move_forward"); Input.action_release("run")
 		for i in 60: await process_frame
