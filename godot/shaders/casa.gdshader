@@ -2,10 +2,10 @@
 //   0 textura (madeira, reboco, telha, pedra, porta) x tom; a cor do vértice (R) escurece o lado de dentro
 //   1 rodelas de tronco: cor do vértice R = 1 no topo (anéis) e 0 na lateral (casca das árvores do jogo)
 //   2 cor do vértice (flores)      3 cor lisa (ferro, calha, barro, água)
-//   4 musgo (as cores da grama)    5 fogo (brilha e tremula)
+//   4 musgo (as cores da grama)    5 fogo (brilha e tremula)    6 brasas (vermelhas, pulsando)
 // Em todos (menos fogo) cresce musgo nas superfícies viradas para cima, com a cor da grama do campo.
 shader_type spatial;
-render_mode specular_schlick_ggx;
+render_mode specular_schlick_ggx, cull_disabled;   // dupla face: peças finas (telhas, tábuas) não somem vistas por trás
 #include "res://shaders/terreno.gdshaderinc"
 
 uniform int modo = 0;
@@ -52,7 +52,7 @@ void fragment() {
 	vec3 nw = normalize(v_nw);
 	vec3 alb = tom; vec3 nm = vec3(0.5, 0.5, 1.0); float rough = aspereza; float escurece = 1.0;
 	if (modo == 0) {
-		alb = texture(tex_cor, UV * uv_esc).rgb * tom;
+		alb = texture(tex_cor, UV * uv_esc).rgb * tom * COLOR.rgb;   // cor do vértice: tom de cada pedra / lado de dentro
 		nm = texture(tex_normal, UV * uv_esc).rgb;
 		escurece = COLOR.r;
 	} else if (modo == 1) {
@@ -75,6 +75,13 @@ void fragment() {
 		nm = vec3(0.5 + (g - 0.5) * 0.5, 0.5 + (f - 0.5) * 0.5, 1.0);
 		BACKLIGHT = alb * 0.3;
 		rough = 1.0;
+	} else if (modo == 6) {
+		// brasas: carvão escuro com rachaduras em brasa que pulsam devagar
+		float n = fbm(v_w.xz * 18.0 + v_w.y * 9.0 + TIME * 0.3);
+		float pulsa = 0.6 + 0.4 * sin(TIME * 2.3 + COLOR.r * 20.0) * sin(TIME * 1.1 + v_w.x * 13.0);
+		alb = vec3(0.05, 0.04, 0.035);
+		EMISSION = vec3(1.0, 0.32, 0.05) * smoothstep(0.35, 0.75, n) * COLOR.r * pulsa * 2.5;
+		rough = 1.0;
 	} else {
 		float pisca = 0.75 + 0.25 * sin(TIME * 13.0 + v_w.y * 9.0) * sin(TIME * 7.3 + v_w.x * 5.0);
 		vec3 c = mix(vec3(1.0, 0.35, 0.05), vec3(1.0, 0.85, 0.4), clamp(1.0 - UV.y, 0.0, 1.0));
@@ -88,12 +95,13 @@ void fragment() {
 		// manchas: um ruído largo decide onde tem musgo, o fino recorta a borda
 		float larga = fbm(v_w.xz * 0.35 + v_w.y * 0.25 + 4.0);
 		float m = smoothstep(0.72 - musgo * 0.4, 0.8 - musgo * 0.4, larga * 0.8 + n * 0.25 + n2 * 0.12) * cima;
-		m *= step(0.5, escurece);    // não cresce do lado de dentro
+		m *= step(0.7, escurece);    // não cresce do lado de dentro (paredes de dentro têm cor 0.62)
 		alb = mix(alb, cor_grama(v_w.xz, n2) * (0.75 + 0.3 * n2), m);
 		nm = mix(nm, vec3(0.5 + (n2 - 0.5) * 0.4, 0.5, 1.0), m);
 		rough = mix(rough, 1.0, m);
 	}
-	ALBEDO = alb * escurece;
+	if (!FRONT_FACING) NORMAL = -NORMAL;   // lado de trás de peça fina: luz do lado certo
+	ALBEDO = alb * (modo == 0 ? 1.0 : escurece);
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = normal_forca;
 	ROUGHNESS = rough;

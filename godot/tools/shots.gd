@@ -247,6 +247,57 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "casa2":
+		var ct: Transform3D = main.casa.global_transform
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 55; cam.current = true
+		main.pronto = false
+		var gn := ct * Vector3(0.5, 0, 7.5)
+		main.P.x = gn.x; main.P.z = gn.z; main.P.y = main.chao(gn.x, gn.z); main.shown = main.P.y
+		main.hora = 11.0; main.ciclo(); sim(0.1)
+		var vistas := [["calha", Vector3(-5.2, 2.4, -5.4), Vector3(-2.2, 1.6, -2.4)], ["pedras", Vector3(-3.6, 1.0, 3.2), Vector3(-1.8, 0.3, 2.3)],
+			["lenheiro", Vector3(5.2, 1.4, 1.8), Vector3(2.9, 0.4, -0.8)], ["beiral", Vector3(-3.2, 1.6, 4.4), Vector3(-2.3, 3.0, 2.6)],
+			["fundo", Vector3(-1.5, 2.2, -7.0), Vector3(-0.5, 1.6, -2.0)]]
+		for v in vistas:
+			cam.global_position = ct * v[1]; cam.look_at(ct * v[2])
+			for k in 4: await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_%s.png" % v[0])
+		# gnomo na porta, abre com E e entra (câmera do jogo)
+		main.cam.current = true
+		var pt := ct * Vector3(-0.55, 0, 4.0)
+		main.P.x = pt.x; main.P.z = pt.z; main.P.y = main.chao(pt.x, pt.z); main.shown = main.P.y
+		main.out_yaw = atan2(-(ct.basis.z.x), -(ct.basis.z.z)) + PI; main.out_pitch = 0.25; main.out_dist = 5.0; main.cam_ds = 5.0
+		main.casa_porta_aberta = true
+		for k in 70: main.casa_atualiza(0.03)
+		main.view(); for k in 3: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_porta.png")
+		# anda até dentro pelo caminho de verdade (degraus, soleira) usando o passo do jogo
+		var alvo := ct * Vector3(0.0, 0, 0.2)
+		for k in 120:
+			var d := Vector2(alvo.x - main.P.x, alvo.z - main.P.z)
+			if d.length() < 0.2: break
+			var np: Vector2 = main.caixa_empurra(Vector2(main.P.x, main.P.z) + d.normalized() * 0.05, 0.35)
+			main.P.x = np.x; main.P.z = np.y; main.P.face = atan2(d.x, d.y)
+			main.P.y = main.chao(main.P.x, main.P.z); main.shown = main.P.y
+		print("gnomo dentro? ", (main.casa_inv * Vector3(main.P.x, 0, main.P.z)), " altura ", main.P.y - ct.origin.y)
+		sim(0.2)
+		for yaw in [0.0, 1.6, 3.2]:
+			main.out_yaw = atan2(-(ct.basis.z.x), -(ct.basis.z.z)) + PI + yaw; main.cam_ds = 6.0
+			for k in 30: main.view()
+			for k in 3: await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_dentro_%d.png" % int(yaw * 10))
+		cam.current = true
+		cam.global_position = ct * Vector3(-0.2, 1.8, 0.9); cam.look_at(ct * Vector3(1.6, 1.0, -1.1))
+		for k in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_lareira.png")
+		cam.global_position = ct * Vector3(0.9, 1.9, 1.3); cam.look_at(ct * Vector3(-1.1, 0.6, -0.6))
+		for k in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_cama.png")
+		main.hora = 22.5; main.ciclo()
+		for k in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_cama_noite.png")
+		cam.global_position = ct * Vector3(2.0, 3.0, 9.0); cam.look_at(ct * Vector3(0, 1.6, 0))
+		for k in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c2_noite_fora.png")
 	elif sc == "troncos":
 		# troncos de perto (metade com cada madeira) e a lenha ao lado da casa
 		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 55; cam.current = true

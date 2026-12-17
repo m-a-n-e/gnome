@@ -175,15 +175,46 @@ def arco(cx, z_reto, larg, y, n=16, z_base=None):
     if z_base is not None: pts.append(Vector((cx + r, y, z_base)))
     return pts
 
-def pedra(raio, semente, achata=1.0):
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+def pedra(raio, semente, achata=1.0, sub=2, alonga=1.15, cortes=0):
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
     off = Vector((semente * 1.7, semente * 2.3, semente * 0.9))
+    rr = random.Random(int(semente * 1000))
+    planos = []
+    for _ in range(cortes):   # faces de pedra partida
+        n = Vector((rr.uniform(-1, 1), rr.uniform(-1, 1), rr.uniform(-0.6, 0.6))).normalized(); planos.append((n, rr.uniform(0.72, 0.92)))
     for v in bm.verts:
         d = v.co.normalized()
         k = 1 + 0.22 * noise.noise(d * 1.4 + off) + 0.08 * noise.noise(d * 3.5 + off)
-        v.co = Vector((d.x * raio * 1.15, d.y * raio, d.z * raio * 0.72 * achata)) * k
+        for n, dist in planos:
+            c = d.dot(n)
+            if c > 1e-3: k = min(k, 0.6 * k + 0.4 * dist / c)
+        v.co = Vector((d.x * raio * alonga, d.y * raio, d.z * raio * 0.72 * achata)) * k
     bm.normal_update()
     return uv_caixa(bm, 1.0)
+
+def muro_pedras(peca, percurso, comp, z0, z1, semente, pular=None, prof=0.0, escala=1.0, fechado=False, tentativas=1.0):
+    # parede de pedras arrumadas "à mão": primeiro as grandes, depois as médias e por fim pedrinhas
+    # nos vãos. Tudo num plano (t ao longo do muro, z para cima); percurso(t) -> (ponto, normal para fora)
+    rr = random.Random(semente); postas = []
+    for (rmin, rmax, tent, sub, fator) in ((0.2 * escala, 0.32 * escala, 900, 2, 1.0), (0.11 * escala, 0.19 * escala, 1500, 2, 0.95), (0.045, 0.09, 2600, 1, 0.9)):
+        for _ in range(int(tent * tentativas)):
+            r = rr.uniform(rmin, rmax); t = rr.uniform(0, comp); z = rr.uniform(z0 + r * 0.4, z1 - r * 0.55)
+            if pular and pular(t, z): continue
+            ok = True
+            for (t2, z2, r2) in postas:
+                dt = min(abs(t - t2), comp - abs(t - t2)) if fechado else abs(t - t2)
+                if (dt / 1.12) ** 2 + (z - z2) ** 2 / 0.55 < ((r + r2) * fator * 0.82) ** 2: ok = False; break
+            if not ok: continue
+            postas.append((t, z, r))
+            p, n = percurso(t)
+            bm = pedra(r, rr.uniform(0, 100), rr.uniform(0.75, 1.25), sub, rr.uniform(1.0, 1.4), rr.randint(0, 3))
+            ang = math.atan2(n.y, n.x) + math.pi / 2
+            fora = rr.uniform(-0.03, 0.05) - (0.04 if r < 0.1 else 0.0) + prof
+            mover(bm, Matrix.Translation(p + n * fora + Vector((0, 0, z))) @ Matrix.Rotation(ang + rr.uniform(-0.25, 0.25), 4, 'Z') @ Matrix.Rotation(rr.uniform(-0.2, 0.2), 4, 'X') @ Matrix.Rotation(rr.uniform(-0.3, 0.3), 4, 'Y'))
+            # cada pedra um tom: cinza mais frio, mais quente, mais claro ou mais escuro
+            tom = rr.uniform(0.78, 1.05); q = rr.uniform(-0.06, 0.06)
+            peca.add_bm(bm, "Pedra", cor=(tom * (1 + q), tom, tom * (1 - q * 1.2), 1))
+    return postas
 
 def poligono_extrudado(pts2d, espessura, plano_y):
     # polígono no plano XZ, extrudado ao longo de +Y a partir de plano_y
@@ -271,7 +302,6 @@ for ob in (parede_f, parede_t, parede_d, parede_e): uv_mundo(ob)
 
 # ================= alicerce de pedras =================
 pedras = Peca("Alicerce")
-k = 0
 def contorno(t):
     # volta no retângulo do alicerce (t em metros)
     L1, L2 = 2 * (WX + 0.12), 2 * (WY + 0.12); per = 2 * (L1 + L2); t %= per
@@ -283,19 +313,12 @@ def contorno(t):
     t -= L1
     return Vector((-WX - 0.12, WY + 0.12 - t, 0)), Vector((-1, 0, 0))
 per = 4 * (WX + 0.12) + 4 * (WY + 0.12)
-for fila, (z, tam) in enumerate([(-0.35, 0.26), (0.02, 0.24), (0.36, 0.2)]):
-    t = random.uniform(0, 0.3) + fila * 0.17
-    while t < per:
-        r = tam * random.uniform(0.85, 1.25)
-        p, n = contorno(t)
-        if PORTA_X - 0.7 < p.x < PORTA_X + 0.7 and n.y < -0.5 and fila == 2: t += r * 1.7; continue   # degraus na frente da porta
-        bm = pedra(r, k * 1.37)
-        ang = math.atan2(n.y, n.x) + math.pi / 2
-        mover(bm, Matrix.Translation(p + n * random.uniform(-0.02, 0.06) + Vector((0, 0, z + random.uniform(-0.04, 0.04)))) @ Matrix.Rotation(ang + random.uniform(-0.2, 0.2), 4, 'Z') @ Matrix.Rotation(random.uniform(-0.15, 0.15), 4, 'X'))
-        pedras.add_bm(bm, "Pedra", cor=(random.uniform(0.85, 1.0),) * 3 + (1,))
-        k += 1; t += r * 1.75
+def atras_dos_degraus(t, z):
+    p, n = contorno(t)
+    return n.y < -0.5 and abs(p.x - PORTA_X) < 0.75 and z > 0.05
+muro_pedras(pedras, contorno, per, -0.8, 0.56, 7, pular=atras_dos_degraus, fechado=True)
 # miolo do alicerce (por baixo do piso), escondido pelas pedras
-bm = uv_caixa(caixa(2 * WX + 0.1, 2 * WY + 0.1, 1.0, 0.0), 1.0); mover(bm, Matrix.Translation((0, 0, -0.05)))
+bm = uv_caixa(caixa(2 * WX + 0.1, 2 * WY + 0.1, 1.35, 0.0), 1.0); mover(bm, Matrix.Translation((0, 0, -0.2)))
 pedras.add_bm(bm, "Pedra", cor=(0.5, 0.5, 0.5, 1))
 pedras.criar()
 
@@ -580,13 +603,14 @@ for sx in (-1, 1):
 var.criar()
 
 # ================= degraus de rodelas de tronco =================
+# topo de cada degrau (z) e posição; as rodelas descem bem para dentro do chão, então nunca ficam no ar
+DEGRAUS = [(-0.22, -0.98, 0.62 * 0.8, -0.04), (0.24, -1.02, 0.62 * 0.8, -0.04), (0.0, -0.72, 0.5, 0.2), (0.0, -0.5, 0.42, 0.42)]
 deg = Peca("Degraus")
-for i, (r, dy, dz) in enumerate([(0.62, -0.95, -0.25), (0.5, -0.72, 0.0), (0.42, -0.5, 0.22)]):
-    for j, ox in enumerate((-0.22, 0.24) if i == 0 else (0.0,)):
-        bm = cilindro(r * (0.8 if i == 0 else 1.0), 0.24, 18)
-        rot = random.uniform(0, 6)
-        mover(bm, Matrix.Translation((PORTA_X + ox + random.uniform(-0.05, 0.05), -WY + dy - (0.1 if i == 0 else 0), dz + 0.1)) @ Matrix.Rotation(rot, 4, 'Z') @ Matrix.Rotation(random.uniform(-0.04, 0.04), 4, 'X'))
-        deg.add_bm(bm, "Aneis", cor=lambda f: (1, 1, 1, 1) if abs(f.normal.z) > 0.7 else (0, 0, 0, 1), jitter=0.01)
+for k_, (ox, dy, r, topo) in enumerate(DEGRAUS):
+    alt = topo + 0.9
+    bm = cilindro(r, alt, 18)
+    mover(bm, Matrix.Translation((PORTA_X + ox + random.uniform(-0.04, 0.04), -WY + dy, topo - alt / 2)) @ Matrix.Rotation(random.uniform(0, 6), 4, 'Z') @ Matrix.Rotation(random.uniform(-0.03, 0.03), 4, 'X'))
+    deg.add_bm(bm, "Aneis", cor=lambda f: (1, 1, 1, 1) if f.normal.z > 0.7 else (0, 0, 0, 1), jitter=0.01, semente=k_)
 deg.criar()
 
 # ================= floreiras e flores =================
@@ -631,7 +655,7 @@ floreira("Esquerda", (-WX - 0.18, -0.15, 1.23), (-WX - 0.18, 0.85, 1.23), Vector
 len_ = Peca("Lenheiro")
 LX0, LX1, LY0, LY1 = WX + 0.05, WX + 0.95, 0.45, 1.85
 for yy in (LY0, LY1):
-    len_.add_bm(viga((LX1, yy, -0.1), (LX1, yy, 1.45), 0.12, 0.12), "Viga", jitter=0.01)
+    len_.add_bm(viga((LX1, yy, -0.9), (LX1, yy, 1.45), 0.12, 0.12), "Viga", jitter=0.01)
 bm = uv_caixa(caixa(1.15, LY1 - LY0 + 0.4, 0.07, 0.015))
 mover(bm, Matrix.Translation(((LX0 + LX1) / 2 + 0.05, (LY0 + LY1) / 2, 1.62)) @ Matrix.Rotation(-0.42, 4, 'Y'))
 len_.add_bm(bm, "Tabua")
@@ -649,103 +673,230 @@ for fila in range(5):
         bm = cilindro(r, LY1 - LY0 - random.uniform(0.05, 0.2), 9)
         mover(bm, Matrix.Translation(p) @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Rotation(random.uniform(0, 6), 4, 'Z'))
         lenha.add_bm(bm, "Aneis", cor=lambda f: (1, 1, 1, 1) if abs(f.normal.y) > 0.7 else (0, 0, 0, 1), jitter=0.008)
-for i in range(3):   # umas soltas no chão
-    bm = cilindro(0.1, 0.55, 9); mover(bm, Matrix.Translation((LX1 + 0.25 + i * 0.12, LY0 - 0.25 + i * 0.3, 0.08 + (0.17 if i == 2 else 0))) @ Matrix.Rotation(math.pi / 2, 4, 'Y') @ Matrix.Rotation(0.3 * i, 4, 'X'))
-    lenha.add_bm(bm, "Aneis", cor=lambda f: (1, 1, 1, 1) if abs(f.normal.x) > 0.7 else (0, 0, 0, 1))
 lenha.criar()
+# toras soltas no chão (objeto próprio: no jogo assenta no terreno). Duas deitadas lado a lado e uma por cima
+solta = Peca("Lenha_Solta", origem=(LX1 + 0.45, LY0 - 0.2, 0.0))
+for (dx, dy, z_, giro) in ((0.0, -0.12, 0.1, 0.25), (0.05, 0.12, 0.1, 0.3), (0.03, 0.0, 0.28, 0.27)):
+    bm = cilindro(0.1, 0.6, 10)
+    mover(bm, Matrix.Translation((LX1 + 0.45 + dx, LY0 - 0.2 + dy, z_)) @ Matrix.Rotation(giro, 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    solta.add_bm(bm, "Aneis", cor=lambda f: (1, 1, 1, 1) if abs(f.normal.dot(Vector((math.cos(0.27), math.sin(0.27), 0)))) > 0.7 else (0, 0, 0, 1), jitter=0.006)
+solta.criar()
 
 # ================= calha, cano e barril (fundo, lado esquerdo) =================
+# a calha fica logo embaixo da beirada esquerda, com caimento para o fundo e tampas nas pontas; a água sai
+# por um bocal no fundo da calha, desce pelo cano (preso no esteio do canto) e cai na boca do barril.
 cal = Peca("Calha")
-xg = -(BEIRAL_X + 0.03); zg = z_telhado(BEIRAL_X) - 0.12
-perfil_u = [(0.09 * math.cos(a), 0.09 * math.sin(a)) for a in [math.pi + math.pi * i / 8 for i in range(9)]] + \
-           [(0.075 * math.cos(a), 0.075 * math.sin(a)) for a in [2 * math.pi - math.pi * i / 8 for i in range(9)]]
-cal.add_bm(varrer([(xg, -WY - BEIRAL_Y, zg + 0.04), (xg, WY + BEIRAL_Y, zg)], perfil_u, cima=Vector((0, 0, 1))), "Calha")
-BX, BY = -WX - 0.45, WY + 0.4
-cano = [(xg, WY + BEIRAL_Y - 0.08, zg - 0.02), (xg + 0.05, WY + BEIRAL_Y - 0.08, zg - 0.35), (BX + 0.05, BY + 0.08, zg - 0.7), (BX + 0.05, BY + 0.08, 1.35), (BX + 0.1, BY + 0.05, 1.15)]
-cal.add_bm(varrer(cano, redondo(0.05, 10)), "Calha")
-for zz in (2.0, 1.55):
-    cal.add_bm(viga((BX + 0.05, BY + 0.08, zz), (-WX - 0.12, BY - 0.2, zz), 0.03, 0.04, 0.005), "Ferro")
+xg = -(BEIRAL_X - 0.04)
+z_beira = z_telhado(BEIRAL_X) + 0.02           # pé das telhas
+Y0C, Y1C = -WY - BEIRAL_Y + 0.02, WY + BEIRAL_Y - 0.02
+zg0, zg1 = z_beira - 0.06, z_beira - 0.16       # caimento: mais alta na frente, mais baixa no fundo
+R_C, E_C = 0.085, 0.012
+perfil_u = [(R_C * math.cos(a), R_C * math.sin(a)) for a in [math.pi + math.pi * i / 10 for i in range(11)]] + \
+           [((R_C - E_C) * math.cos(a), (R_C - E_C) * math.sin(a)) for a in [2 * math.pi - math.pi * i / 10 for i in range(11)]]
+cal.add_bm(varrer([(xg, Y0C, zg0), (xg, Y1C, zg1)], perfil_u, cima=Vector((0, 0, 1))), "Calha")
+for yy, zz in ((Y0C, zg0), (Y1C, zg1)):   # tampas das pontas (meio disco)
+    bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()
+    vs = [bm.verts.new((xg + R_C * math.cos(a), yy, zz + R_C * math.sin(a))) for a in [math.pi + math.pi * i / 10 for i in range(11)]]
+    f = bm.faces.new(vs); bm.normal_update()
+    cal.add_bm(uv_caixa(bm), "Calha")
+for yy in (-2.2, -0.9, 0.4, 1.7):   # ganchos presos na beirada
+    zz = zg0 + (zg1 - zg0) * (yy - Y0C) / (Y1C - Y0C)
+    pts = [(xg + 0.1, yy, z_beira - 0.01)] + [(xg + R_C * 1.12 * math.cos(a), yy, zz + R_C * 1.12 * math.sin(a)) for a in [math.pi * 0.0 - math.pi * i / 8 for i in range(9)]]
+    cal.add_bm(varrer(pts, retangulo(0.03, 0.008), cima=Vector((0, 1, 0))), "Ferro")
+# bocal no fundo da calha e cano: desce, faz curva para encostar no esteio, desce, e sai por cima do barril
+YC = Y1C - 0.1
+zc = zg0 + (zg1 - zg0) * (YC - Y0C) / (Y1C - Y0C)
+BX, BY = xg - 0.22, WY + 0.62                      # barril logo atrás da quina, embaixo da saída da calha
+# cano: desce reto do bocal e, perto do barril, faz uma curva suave até a boca dele
+def curva45(a_, b_, c_, n=5):
+    a_, b_, c_ = Vector(a_), Vector(b_), Vector(c_)
+    return [(a_ * (1 - t) ** 2 + b_ * 2 * t * (1 - t) + c_ * t * t) for t in [i / (n - 1) for i in range(n)]]
+cano = [(xg, YC, zc - 0.04)] + curva45((xg, YC, 1.75), (xg, YC, 1.45), (BX, BY - 0.05, 1.27)) + [(BX, BY, 1.12)]
+cal.add_bm(varrer(cano, redondo(0.048, 12)), "Calha")
+cal.add_bm(mover(cilindro(0.062, 0.06, 12), Matrix.Translation((xg, YC, zc - 0.06))), "Calha")   # anel do bocal
+for zz in (2.15, 1.65):   # braçadeiras do cano presas no esteio do canto
+    pts = [(-WX - 0.12, WY + 0.12, zz), (xg + 0.045, YC - 0.035, zz)]
+    cal.add_bm(varrer(pts, retangulo(0.035, 0.012)), "Ferro")
+    cal.add_bm(varrer([(xg + 0.056 * math.cos(a), YC + 0.056 * math.sin(a), zz) for a in [i / 12 * 2 * math.pi for i in range(12)]], retangulo(0.03, 0.01), fechado=True), "Ferro")
 cal.criar()
-bar = Peca("Barril")
+# barril oco (aduelas por fora e por dentro, borda em cima, fundo), com água quase na boca; origem no pé
+bar = Peca("Barril", origem=(BX, BY, 0.0))
 pf = [(0.0, 0.33), (0.25, 0.37), (0.5, 0.39), (0.75, 0.37), (1.0, 0.33)]
-H = 0.95
-bm = bmesh.new(); uvl = bm.loops.layers.uv.verify(); NSEG = 18
-rings = []
-for zz, rr in pf:
-    rings.append([bm.verts.new((BX + rr * math.cos(2 * math.pi * i / NSEG), BY + rr * math.sin(2 * math.pi * i / NSEG), zz * H)) for i in range(NSEG)])
+H = 0.95; NSEG = 20; ESP = 0.03
+bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()
+fora = [[bm.verts.new((BX + rr * math.cos(2 * math.pi * i / NSEG), BY + rr * math.sin(2 * math.pi * i / NSEG), zz * H)) for i in range(NSEG)] for zz, rr in pf]
+dentro_ = [[bm.verts.new((BX + (rr - ESP) * math.cos(2 * math.pi * i / NSEG), BY + (rr - ESP) * math.sin(2 * math.pi * i / NSEG), max(zz * H, 0.06))) for i in range(NSEG)] for zz, rr in pf]
+def quad(a_, b_, c_, d_, uvs):
+    f = bm.faces.new((a_, b_, c_, d_))
+    for l, uv in zip(f.loops, uvs): l[uvl].uv = uv
 for j in range(len(pf) - 1):
     for i in range(NSEG):
-        f = bm.faces.new((rings[j][i], rings[j][(i + 1) % NSEG], rings[j + 1][(i + 1) % NSEG], rings[j + 1][i]))
-        for l, (a_, b_) in zip(f.loops, [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]): l[uvl].uv = (pf[b_][0] * H * 1.0, a_ / NSEG * 2.3)
-tampa = bm.faces.new(rings[-1]); fundo = bm.faces.new(list(reversed(rings[0])))
-for l in tampa.loops: l[uvl].uv = (l.vert.co.x, l.vert.co.y)
+        i2 = (i + 1) % NSEG; u0 = i / NSEG * 2.3; u1 = (i + 1) / NSEG * 2.3; v0 = pf[j][0] * H; v1 = pf[j + 1][0] * H
+        quad(fora[j][i], fora[j][i2], fora[j + 1][i2], fora[j + 1][i], [(v0, u0), (v0, u1), (v1, u1), (v1, u0)])
+        quad(dentro_[j][i2], dentro_[j][i], dentro_[j + 1][i], dentro_[j + 1][i2], [(v0, u1), (v0, u0), (v1, u0), (v1, u1)])
+for i in range(NSEG):   # borda de cima
+    i2 = (i + 1) % NSEG
+    quad(fora[-1][i], fora[-1][i2], dentro_[-1][i2], dentro_[-1][i], [(0, i / NSEG * 2.3), (0, (i + 1) / NSEG * 2.3), (0.03, (i + 1) / NSEG * 2.3), (0.03, i / NSEG * 2.3)])
+fundo_f = bm.faces.new(list(reversed(fora[0])))                      # fundo por fora
+for l in fundo_f.loops: l[uvl].uv = (l.vert.co.x, l.vert.co.y)
+fundo_d = bm.faces.new([bm.verts.new((v.co.x, v.co.y, 0.06)) for v in dentro_[0]])   # fundo por dentro
+for l in fundo_d.loops: l[uvl].uv = (l.vert.co.x, l.vert.co.y)
 bm.normal_update()
 bar.add_bm(bm, "Tabua")
-for zz, rr in ((0.12, 0.36), (0.5, 0.395), (0.88, 0.36)):
-    bar.add_bm(varrer([(BX + rr * math.cos(a), BY + rr * math.sin(a), zz * H) for a in [i / 20 * 2 * math.pi for i in range(20)]], retangulo(0.06, 0.02), fechado=True), "Ferro")
-bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=18, radius=0.3)
-mover(bm, Matrix.Translation((BX, BY, H - 0.06))); bar.add_bm(uv_caixa(bm), "Agua")
+for zz, rr in ((0.1, 0.36), (0.5, 0.395), (0.9, 0.36)):
+    bar.add_bm(varrer([(BX + (rr + 0.006) * math.cos(a), BY + (rr + 0.006) * math.sin(a), zz * H) for a in [i / 24 * 2 * math.pi for i in range(24)]], retangulo(0.06, 0.016), fechado=True), "Ferro")
+bm = bmesh.new(); bmesh.ops.create_circle(bm, cap_ends=True, segments=NSEG, radius=0.345)
+mover(bm, Matrix.Translation((BX, BY, H - 0.1))); bar.add_bm(uv_caixa(bm), "Agua")
 bar.criar()
 
 # ================= interior =================
 dentro = Peca("Interior")
 bm = uv_caixa(caixa(2 * (WX - T) + 0.02, 2 * (WY - T) + 0.02, 0.1, 0.0)); mover(bm, Matrix.Translation((0, 0, ZP - 0.05)))
 dentro.add_bm(bm, "Piso")
-# lareira na parede da direita, embaixo da chaminé
-for k_ in range(26):
-    lado_ = k_ % 3
-    p = Vector((WX - T - 0.25, CH_Y + (lado_ - 1) * 0.42, ZP + 0.15 + (k_ // 3) * 0.24))
-    if lado_ == 1 and p.z < ZP + 1.0: continue
-    bm = pedra(0.17, 40 + k_ * 0.7, 0.9); mover(bm, Matrix.Translation(p) @ Matrix.Rotation(math.pi / 2, 4, 'Z'))
-    dentro.add_bm(bm, "Pedra", cor=(0.8, 0.8, 0.8, 1))
-bm = uv_caixa(caixa(0.6, 1.3, 0.12, 0.03)); mover(bm, Matrix.Translation((WX - T - 0.3, CH_Y, ZP + 1.15))); dentro.add_bm(bm, "Viga")
-# mesa redonda com banquinhos, cama, prateleira, tapete
+# mesa redonda com banquinhos
 bm = cilindro(0.5, 0.07, 20); mover(bm, Matrix.Translation((-0.75, -0.6, ZP + 0.78))); dentro.add_bm(bm, "Tabua")
 bm = cilindro(0.08, 0.75, 8); mover(bm, Matrix.Translation((-0.75, -0.6, ZP + 0.38))); dentro.add_bm(bm, "Viga")
+bm = cilindro(0.3, 0.05, 12); mover(bm, Matrix.Translation((-0.75, -0.6, ZP + 0.025))); dentro.add_bm(bm, "Viga")
 for ang_ in (0.3, 2.6):
-    p = Vector((-0.75 + 0.75 * math.cos(ang_), -0.6 + 0.75 * math.sin(ang_), ZP))
+    p = Vector((-0.75 + 0.78 * math.cos(ang_), -0.6 + 0.78 * math.sin(ang_), ZP))
     bm = cilindro(0.2, 0.06, 12); mover(bm, Matrix.Translation(p + Vector((0, 0, 0.45)))); dentro.add_bm(bm, "Tabua")
     for k_ in range(3):
         q_ = p + Vector((0.13 * math.cos(k_ * 2.1), 0.13 * math.sin(k_ * 2.1), 0.22))
         dentro.add_bm(mover(cilindro(0.025, 0.45, 6), Matrix.Translation(q_)), "Viga")
-bm = cilindro(0.85, 0.02, 24); mover(bm, Matrix.Translation((-0.6, -0.5, ZP + 0.01))); dentro.add_bm(bm, "Tecido_Vermelho")
-dentro.add_bm(mover(uv_caixa(caixa(1.0, 1.9, 0.35, 0.03)), Matrix.Translation((-WX + T + 0.55, WY - T - 1.0, ZP + 0.2))), "Tabua")
-dentro.add_bm(mover(uv_caixa(caixa(0.92, 1.82, 0.2, 0.08)), Matrix.Translation((-WX + T + 0.55, WY - T - 1.0, ZP + 0.47))), "Tecido_Creme")
-dentro.add_bm(mover(uv_caixa(caixa(0.96, 1.2, 0.08, 0.04)), Matrix.Translation((-WX + T + 0.55, WY - T - 1.3, ZP + 0.6))), "Tecido_Vermelho")
-dentro.add_bm(mover(uv_caixa(caixa(1.0, 0.1, 0.9, 0.03)), Matrix.Translation((-WX + T + 0.55, WY - T - 0.06, ZP + 0.55))), "Tabua")
+# prateleira com potes
 dentro.add_bm(mover(uv_caixa(caixa(1.2, 0.28, 0.05, 0.01)), Matrix.Translation((0.6, WY - T - 0.15, ZP + 1.4))), "Tabua")
+for k_ in (0.1, 1.1):
+    dentro.add_bm(mover(uv_caixa(caixa(0.05, 0.22, 0.18, 0.01)), Matrix.Translation((k_, WY - T - 0.13, ZP + 1.3))), "Viga")
 for k_ in range(4):
-    bm = cilindro(random.uniform(0.07, 0.1), random.uniform(0.15, 0.26), 10, r2=0.05)
+    bm = cilindro(random.uniform(0.07, 0.1), random.uniform(0.15, 0.26), 12, r2=0.05)
     mover(bm, Matrix.Translation((0.15 + k_ * 0.28, WY - T - 0.15, ZP + 1.52)))
     dentro.add_bm(bm, "Barro")
 dentro.criar()
+# tapete trançado redondo
+tap = Peca("Tapete")
+tap.add_bm(mover(cilindro(0.85, 0.02, 40), Matrix.Translation((-0.6, -0.5, ZP + 0.012))), "Tapete")
+tap.criar()
+# cama: estrutura de tábuas com cabeceira, colchão de linho, colcha de retalhos e travesseiro
+CBX, CBY = -WX + T + 0.56, WY - T - 1.02
+cama = Peca("Cama")
+cama.add_bm(mover(uv_caixa(caixa(1.04, 1.94, 0.22, 0.03)), Matrix.Translation((CBX, CBY, ZP + 0.24))), "Tabua")
+for sx_ in (-1, 1):
+    for sy_ in (-1, 1):
+        cama.add_bm(mover(uv_caixa(caixa(0.1, 0.1, 0.36, 0.02)), Matrix.Translation((CBX + sx_ * 0.47, CBY + sy_ * 0.92, ZP + 0.18))), "Viga")
+for k_ in range(5):   # cabeceira de tábuas com o topo arredondado
+    yk = CBX - 0.42 + k_ * 0.21
+    hk = 0.75 + 0.12 * math.sin(math.pi * (k_ + 0.5) / 5)
+    cama.add_bm(mover(uv_caixa(caixa(0.2, 0.05, hk, 0.02)), Matrix.Translation((yk, CBY + 0.96, ZP + 0.12 + hk / 2)) @ Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'Z')), "Tabua")
+cama.add_bm(mover(uv_caixa(caixa(1.04, 0.1, 0.08, 0.02)), Matrix.Translation((CBX, CBY + 0.96, ZP + 0.98))), "Viga")
+cama.criar()
+colchao = Peca("Colchao")
+colchao.add_bm(mover(uv_caixa(caixa(0.96, 1.86, 0.2, 0.08, 3)), Matrix.Translation((CBX, CBY, ZP + 0.45))), "Linho")
+colchao.add_bm(mover(uv_caixa(caixa(0.7, 0.36, 0.14, 0.07, 3)), Matrix.Translation((CBX, CBY + 0.68, ZP + 0.6)) @ Matrix.Rotation(0.06, 4, 'X')), "Linho")
+colchao.criar()
+colcha = Peca("Colcha")
+bm = uv_caixa(caixa(1.06, 1.3, 0.26, 0.05, 3)); mover(bm, Matrix.Translation((CBX, CBY - 0.3, ZP + 0.47)))
+colcha.add_bm(bm, "Colcha", jitter=0.012)
+bm = uv_caixa(caixa(1.07, 0.16, 0.27, 0.06, 3)); mover(bm, Matrix.Translation((CBX, CBY + 0.33, ZP + 0.49)) @ Matrix.Rotation(-0.25, 4, 'X'))   # dobra da colcha
+colcha.add_bm(bm, "Colcha", jitter=0.01)
+colcha.criar()
+
+# ================= lareira de pedra (parede da direita, embaixo da chaminé) =================
+XF = WX - T                      # face de dentro da parede
+LY0F, LY1F = CH_Y - 0.9, CH_Y + 0.9
+lar = Peca("Lareira")
+# núcleo (pedra rebocada que as pedras cobrem): pés, coifa até o telhado e fundo da fornalha
+def bloco_xz(pts_xz, y0, y1, cor=(0.55, 0.55, 0.55, 1)):
+    bm = poligono_extrudado(pts_xz, y1 - y0, y0); lar.add_bm(uv_caixa(bm), "Pedra", cor=cor)
+for ya, yb in ((LY0F, LY0F + 0.36), (LY1F - 0.36, LY1F)):
+    bloco_xz([(XF - 0.62, ZP), (XF, ZP), (XF, ZP + 1.32), (XF - 0.62, ZP + 1.32)], ya, yb)
+bloco_xz([(XF - 0.08, ZP), (XF, ZP), (XF, ZP + 1.35), (XF - 0.08, ZP + 1.35)], LY0F, LY1F, cor=(0.25, 0.22, 0.2, 1))   # fundo com fuligem
+XC = XF - 0.5
+bloco_xz([(XC, ZP + 1.55), (XF, ZP + 1.55), (XF, z_telhado(XF) - 0.07), (XC, z_telhado(XC) - 0.07)], CH_Y - 0.5, CH_Y + 0.5)
+bloco_xz([(XF - 0.66, ZP + 1.33), (XF, ZP + 1.33), (XF, ZP + 1.55), (XC, ZP + 1.55)], LY0F + 0.05, LY1F - 0.05)
+# pedras por fora: frente dos pés, lados dos pés, dentro da boca, coifa (frente e lados)
+def lado(p0, d, n):
+    p0, d, n = Vector(p0), Vector(d), Vector(n)
+    return lambda t: (p0 + d * t, n)
+muro_pedras(lar, lado((XF - 0.62, LY0F, 0), (0, 1, 0), (-1, 0, 0)), 0.36, ZP + 0.02, ZP + 1.3, 31, escala=0.7)
+muro_pedras(lar, lado((XF - 0.62, LY1F - 0.36, 0), (0, 1, 0), (-1, 0, 0)), 0.36, ZP + 0.02, ZP + 1.3, 32, escala=0.7)
+muro_pedras(lar, lado((XF - 0.62, LY0F, 0), (1, 0, 0), (0, -1, 0)), 0.62, ZP + 0.02, ZP + 1.3, 33, escala=0.7)
+muro_pedras(lar, lado((XF - 0.62, LY1F, 0), (1, 0, 0), (0, 1, 0)), 0.62, ZP + 0.02, ZP + 1.3, 34, escala=0.7)
+muro_pedras(lar, lado((XF - 0.62, LY0F + 0.36, 0), (1, 0, 0), (0, 1, 0)), 0.55, ZP + 0.02, ZP + 1.3, 35, escala=0.6, prof=-0.02)
+muro_pedras(lar, lado((XF - 0.62, LY1F - 0.36, 0), (1, 0, 0), (0, -1, 0)), 0.55, ZP + 0.02, ZP + 1.3, 36, escala=0.6, prof=-0.02)
+abaixo_telhado = lambda f: (lambda t, z: z > z_telhado(f(t)) - 0.22)
+muro_pedras(lar, lado((XC, CH_Y - 0.5, 0), (0, 1, 0), (-1, 0, 0)), 1.0, ZP + 1.55, z_telhado(XC) - 0.12, 37, escala=0.75)
+muro_pedras(lar, lado((XC, CH_Y - 0.5, 0), (1, 0, 0), (0, -1, 0)), 0.5, ZP + 1.55, z_telhado(XC), 38, escala=0.7, pular=abaixo_telhado(lambda t: XC + t))
+muro_pedras(lar, lado((XC, CH_Y + 0.5, 0), (1, 0, 0), (0, 1, 0)), 0.5, ZP + 1.55, z_telhado(XC), 39, escala=0.7, pular=abaixo_telhado(lambda t: XC + t))
+# soleira de pedras lisas na frente
+for k_ in range(9):
+    r = random.uniform(0.16, 0.24)
+    p = Vector((XF - 0.75 - random.uniform(0, 0.45), CH_Y + random.uniform(-0.85, 0.85), ZP + 0.02))
+    bm = pedra(r, 60 + k_, 0.25, 2, 1.2, 2); mover(bm, Matrix.Translation(p) @ Matrix.Rotation(random.uniform(0, 6), 4, 'Z'))
+    lar.add_bm(bm, "Pedra", cor=(0.8, 0.78, 0.76, 1))
+# consolo de madeira em cima da boca
+lar.add_bm(viga((XF - 0.68, LY0F - 0.12, ZP + 1.44), (XF - 0.68, LY1F + 0.12, ZP + 1.44), 0.2, 0.24, 0.03), "Viga", jitter=0.012)
+lar.add_bm(viga((XF - 0.6, LY0F - 0.1, ZP + 1.6), (XF - 0.6, LY1F + 0.1, ZP + 1.6), 0.34, 0.06, 0.02), "Tabua")
+lar.criar()
+# coisas em cima do consolo: potinhos e uma chaleira de ferro
+enf = Peca("Lareira_Enfeites")
+for k_, dy in enumerate((-0.7, -0.45, 0.55, 0.75)):
+    bm = cilindro(random.uniform(0.05, 0.07), random.uniform(0.12, 0.2), 10, r2=0.04); mover(bm, Matrix.Translation((XF - 0.6, CH_Y + dy, ZP + 1.72)))
+    enf.add_bm(bm, "Barro")
+enf.criar()
+# lenha cruzada, brasas e fogo
+YM = CH_Y
+lenhal = Peca("Lenha_Lareira")
+for k_, (giro, dz, dx) in enumerate(((0.5, 0.07, 0.0), (-0.5, 0.07, 0.05), (0.05, 0.19, 0.02), (1.25, 0.12, -0.05))):
+    bm = cilindro(0.065, 0.62, 9); mover(bm, Matrix.Translation((XF - 0.32 + dx, YM, ZP + dz)) @ Matrix.Rotation(giro, 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Rotation(0.12, 4, 'Y'))
+    lenhal.add_bm(bm, "Aneis", cor=lambda f: (0, 0, 0, 1), jitter=0.008)
+for k_ in range(2):   # pés de ferro (cães de lareira)
+    lenhal.add_bm(viga((XF - 0.55, YM + (k_ - 0.5) * 0.5, ZP + 0.02), (XF - 0.1, YM + (k_ - 0.5) * 0.5, ZP + 0.02), 0.04, 0.05, 0.01), "Ferro")
+    lenhal.add_bm(mover(cilindro(0.025, 0.22, 8), Matrix.Translation((XF - 0.55, YM + (k_ - 0.5) * 0.5, ZP + 0.12))), "Ferro")
+lenhal.criar()
+bras = Peca("Brasas")
+for k_ in range(26):
+    r = random.uniform(0.03, 0.065)
+    p = Vector((XF - 0.32 + random.uniform(-0.2, 0.2), YM + random.uniform(-0.35, 0.35), ZP + 0.02))
+    bm = pedra(r, 200 + k_, 0.8, 1, 1.0, 1); mover(bm, Matrix.Translation(p))
+    bras.add_bm(bm, "Brasa", cor=(random.uniform(0.3, 1.0),) * 3 + (1,))
+bras.criar()
 fogo = Peca("Fogo")
-for k_ in range(5):
-    bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=False, segments=8, radius1=0.09, radius2=0.0, depth=random.uniform(0.3, 0.5))
-    mover(bm, Matrix.Translation((WX - T - 0.28 + random.uniform(-0.06, 0.06), CH_Y + random.uniform(-0.15, 0.15), ZP + 0.3)) @ Matrix.Rotation(random.uniform(-0.2, 0.2), 4, 'X'))
-    fogo.add_bm(uv_caixa(bm), "Fogo")
-for k_ in range(3):
-    bm = cilindro(0.06, 0.4, 8); mover(bm, Matrix.Translation((WX - T - 0.3, CH_Y + (k_ - 1) * 0.12, ZP + 0.12)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
-    fogo.add_bm(bm, "Aneis", cor=lambda f: (1, 1, 1, 1) if abs(f.normal.y) > 0.7 else (0, 0, 0, 1))
+def chama(p, alt, larg, giro):
+    # três cartões cruzados; UV.x = largura (0..1), v (Blender) = 1 - altura -> no Godot UV.y = altura
+    for k_ in range(3):
+        a_ = giro + k_ * math.pi / 3
+        d = Vector((math.cos(a_), math.sin(a_), 0)) * larg / 2
+        bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()
+        vs = [bm.verts.new(p - d), bm.verts.new(p + d), bm.verts.new(p + d + Vector((0, 0, alt))), bm.verts.new(p - d + Vector((0, 0, alt)))]
+        f = bm.faces.new(vs)
+        for l, uv in zip(f.loops, [(0, 1), (1, 1), (1, 0), (0, 0)]): l[uvl].uv = uv
+        bm.normal_update(); fogo.add_bm(bm, "Fogo", cor=(random.random(), 0, 0, 1))
+chama(Vector((XF - 0.32, YM, ZP + 0.1)), 0.75, 0.42, 0.2)
+for k_ in range(6):
+    chama(Vector((XF - 0.32 + random.uniform(-0.12, 0.12), YM + random.uniform(-0.25, 0.25), ZP + 0.08)), random.uniform(0.32, 0.55), random.uniform(0.18, 0.28), random.uniform(0, 3))
 fogo.criar()
 vela = Peca("Vela")
-vela.add_bm(mover(cilindro(0.035, 0.16, 10), Matrix.Translation((-0.65, -0.55, ZP + 0.9))), "Tecido_Creme")
-bm = bmesh.new(); bmesh.ops.create_cone(bm, cap_ends=False, segments=6, radius1=0.018, radius2=0.0, depth=0.06)
-vela.add_bm(mover(uv_caixa(bm), Matrix.Translation((-0.65, -0.55, ZP + 1.01))), "Fogo")
+vela.add_bm(mover(cilindro(0.035, 0.16, 10), Matrix.Translation((-0.65, -0.55, ZP + 0.9))), "Linho")
+vela.add_bm(mover(cilindro(0.06, 0.02, 12), Matrix.Translation((-0.65, -0.55, ZP + 0.825))), "Barro")
 vela.criar()
-for nome, p in (("Luz_Lareira", (WX - T - 0.45, CH_Y, ZP + 0.55)), ("Luz_Vela", (-0.65, -0.55, ZP + 1.1))):
+chv = Peca("Vela_Chama")
+fogo_bk = fogo; fogo = chv
+chama(Vector((-0.65, -0.55, ZP + 0.975)), 0.08, 0.035, 0.0)
+fogo = fogo_bk
+chv.criar()
+for nome, p in (("Luz_Lareira", (XF - 0.75, CH_Y, ZP + 0.55)), ("Luz_Vela", (-0.65, -0.55, ZP + 1.12)), ("Faiscas", (XF - 0.32, CH_Y, ZP + 0.35))):
     e = bpy.data.objects.new(nome, None); e.location = p; bpy.context.scene.collection.objects.link(e)
 
 # ================= musgo (tufos em cima do telhado, cumeeira, varanda e pedras) =================
 mus = Peca("Musgo")
 def tufo_musgo(p, nrm, raio, sem):
-    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3 if raio > 0.16 else 2, radius=1.0)
     off = Vector((sem, sem * 1.3, sem * 0.7)); alonga = random.uniform(0.7, 1.4)
     for v in bm.verts:
         d = v.co.normalized()
         # almofadinha fofa: vários calombos pequenos por cima, base achatada encostada no telhado
         k_ = 1 + 0.3 * noise.noise(d * 2.0 + off) + 0.18 * noise.noise(d * 6 + off) + 0.08 * noise.noise(d * 14 + off)
-        v.co = Vector((d.x * raio * k_, d.y * raio * k_ * alonga, max(d.z, -0.1) * raio * 0.55 * k_))
+        v.co = Vector((d.x * raio * k_, d.y * raio * k_ * alonga, max(d.z, -0.1) * raio * (0.55 if raio > 0.12 else 0.4) * k_))
     q = Vector((0, 0, 1)).rotation_difference(nrm)
     mover(bm, Matrix.Translation(p) @ q.to_matrix().to_4x4())
     mus.add_bm(uv_caixa(bm), "Musgo")
@@ -762,10 +913,14 @@ for i in range(9):
 for sx in (-1, 1):
     tufo_musgo(Vector((VX + sx * 0.3, (VY0 + VY1) / 2, VZ - 0.15)), Vector((sx * math.sin(vang), 0, math.cos(vang))), 0.3, 200 + sx)
 tufo_musgo(Vector((VX, (VY0 + VY1) / 2, VZ + 0.05)), Vector((0, 0, 1)), 0.22, 210)
-for i in range(7):   # nas pedras do alicerce (longe da porta)
-    p, n = contorno(random.uniform(0, per))
+for i in range(34):   # nas pedras do alicerce: tufos rasteiros, mais no fundo e no lado esquerdo (sombra)
+    t_ = random.uniform(0, per)
+    p, n = contorno(t_)
     if n.y < -0.5 and abs(p.x - PORTA_X) < 1.0: continue
-    tufo_musgo(p + n * 0.1 + Vector((0, 0, 0.52)), (n + Vector((0, 0, 2.0))).normalized(), random.uniform(0.07, 0.13), 300 + i)
+    if (n.y < -0.5 or n.x > 0.5) and random.random() < 0.45: continue
+    z_ = random.choice((0.56, 0.56, 0.5, 0.38, 0.25))
+    nrm = (n * (1.0 if z_ < 0.45 else 0.4) + Vector((0, 0, 1.0 if z_ >= 0.45 else 0.5))).normalized()
+    tufo_musgo(p + n * (0.2 if z_ < 0.45 else 0.08) + Vector((0, 0, z_)), nrm, random.uniform(0.04, 0.08) if z_ < 0.45 else random.uniform(0.06, 0.12), 300 + i)
 mus.criar()
 
 # ================= exporta =================

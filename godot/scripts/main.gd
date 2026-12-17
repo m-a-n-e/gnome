@@ -240,7 +240,8 @@ var casa: Node3D
 var casa_porta: Node3D
 var casa_porta_ang := 0.0
 var casa_mats: Array = []
-var casa_luzes: Array = []   # [OmniLight3D, energia base]
+var casa_luzes: Array = []
+var ui_porta: Label   # [OmniLight3D, energia base]
 var caixas: Array = []       # obstáculos retangulares: [Transform3D do mundo para o local, meia largura (x, z), altura]
 
 func montar_casa() -> void:
@@ -281,32 +282,60 @@ func montar_casa() -> void:
 			"tex_normal2": load("res://assets/arvores/tex/casca_sulcada_n.png"), "uv_esc2": Vector2(1.6, 1.0), "tom2": Vector3(0.41, 0.33, 0.26)}),
 		"Flor": novo.call(2, "", Vector2.ONE, Color(1, 1, 1), 0.0),
 		"Ferro": novo.call(3, "", Vector2.ONE, Color(0.1, 0.1, 0.11), 0.0, {"metal": 0.7, "aspereza": 0.45}),
-		"Calha": novo.call(3, "", Vector2.ONE, Color(0.5, 0.52, 0.54), 0.0, {"metal": 0.8, "aspereza": 0.4}),
+		"Calha": novo.call(3, "", Vector2.ONE, Color(0.33, 0.35, 0.34), 0.0, {"metal": 0.55, "aspereza": 0.6}),
 		"Barro": novo.call(3, "", Vector2.ONE, Color(0.72, 0.4, 0.26), 0.0, {"aspereza": 0.7}),
 		"Agua": novo.call(3, "", Vector2.ONE, Color(0.06, 0.09, 0.1), 0.0, {"aspereza": 0.05}),
 		"Tecido_Vermelho": novo.call(3, "", Vector2.ONE, Color(0.62, 0.14, 0.11), 0.0, {"aspereza": 1.0}),
 		"Tecido_Creme": novo.call(3, "", Vector2.ONE, Color(0.9, 0.85, 0.74), 0.0, {"aspereza": 1.0}),
 		"Musgo": novo.call(4, "", Vector2.ONE, Color(1, 1, 1), 0.0),
-		"Fogo": novo.call(5, "", Vector2.ONE, Color(1, 1, 1), 0.0),
+		"Brasa": novo.call(6, "", Vector2.ONE, Color(1, 1, 1), 0.0),
+		"Tapete": novo.call(0, "tapete", Vector2(1, 1), Color(1, 1, 1), 0.0, {"aspereza": 1.0, "normal_forca": 1.2}),
+		"Colcha": novo.call(0, "colcha", Vector2(1, 1), Color(1, 1, 1), 0.0, {"aspereza": 1.0}),
+		"Linho": novo.call(0, "linho", Vector2(1.5, 1.5), Color(1, 1, 1), 0.0, {"aspereza": 1.0, "normal_forca": 0.7}),
 	}
+	var fogo := ShaderMaterial.new(); fogo.shader = load("res://shaders/fogo.gdshader"); mats["Fogo"] = fogo
 	# lenha: a madeira da variação (avermelhada) na lateral, veio ao longo da tora; anéis puxando para o mesmo tom
 	var lenha_mat: ShaderMaterial = novo.call(1, "aneis", Vector2(1, 1), Color(0.88, 0.72, 0.64), 0.0, {"tex_cor2": T.call("madeira2_cor"),
 		"tex_normal2": T.call("madeira2_normal"), "uv_esc2": Vector2(0.5, 0.5), "tom2": Vector3(1, 1, 1), "gira2": true})
+	var lenha_queimada: ShaderMaterial = lenha_mat.duplicate(); lenha_queimada.set_shader_parameter("tom2", Vector3(0.35, 0.3, 0.28))
 	var vidro := ShaderMaterial.new(); vidro.shader = load("res://shaders/vidro.gdshader")
 	for mi in casa.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
 			var nome := mesh.surface_get_material(i).resource_name if mesh.surface_get_material(i) else ""
 			if nome == "Vidro": mi.set_surface_override_material(i, vidro)
-			elif mi.name == "Lenha" and nome == "Aneis": mi.set_surface_override_material(i, lenha_mat)
+			elif (mi.name == "Lenha" or mi.name == "Lenha_Solta") and nome == "Aneis": mi.set_surface_override_material(i, lenha_mat)
+			elif mi.name == "Lenha_Lareira" and nome == "Aneis": mi.set_surface_override_material(i, lenha_queimada)
 			elif mats.has(nome): mi.set_surface_override_material(i, mats[nome])
-		if mi.name.begins_with("Vidro") or mi.name == "Fogo":
+		if mi.name.begins_with("Vidro") or mi.name == "Fogo" or mi.name == "Vela_Chama" or mi.name == "Brasas":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # a luz passa pelo vidro
 		else:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED   # paredes seguram a luz de dentro
 	casa_porta = casa.find_child("Porta", true, false)
+	# barril e toras soltas: se o chão embaixo deles for mais baixo que a base da casa, descem até ele
+	for nome in ["Barril", "Lenha_Solta"]:
+		var no: Node3D = casa.find_child(nome, true, false)
+		var w := no.global_position
+		var hmin := INF
+		for k in 7: hmin = minf(hmin, Terreno.h(w.x + cos(k * 0.9) * 0.3, w.z + sin(k * 0.9) * 0.3))
+		if hmin < w.y: no.global_position.y = hmin - 0.03
+	# faíscas subindo do fogo
+	var fa: Node3D = casa.find_child("Faiscas", true, false)
+	var sp := GPUParticles3D.new(); sp.amount = 18; sp.lifetime = 1.6
+	var spm := ParticleProcessMaterial.new()
+	spm.direction = Vector3(0, 1, 0); spm.spread = 25.0; spm.initial_velocity_min = 0.4; spm.initial_velocity_max = 1.1
+	spm.gravity = Vector3(0, 0.5, 0); spm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; spm.emission_box_extents = Vector3(0.18, 0.05, 0.25)
+	spm.turbulence_enabled = true; spm.turbulence_noise_strength = 0.6; spm.scale_min = 0.5; spm.scale_max = 1.0
+	var sg := Gradient.new(); sg.set_color(0, Color(1.0, 0.8, 0.4, 1)); sg.set_color(1, Color(1.0, 0.25, 0.05, 0))
+	var sgt := GradientTexture1D.new(); sgt.gradient = sg; spm.color_ramp = sgt
+	sp.process_material = spm
+	var sq := QuadMesh.new(); sq.size = Vector2(0.025, 0.025)
+	var smat := StandardMaterial3D.new(); smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; smat.vertex_color_use_as_albedo = true
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; smat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; smat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sq.material = smat; sp.draw_pass_1 = sq; sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fa.add_child(sp)
 	# luz da lareira e da vela: com sombra, então só sai pelas janelas e pela porta
-	for item in [["Luz_Lareira", Color(1.0, 0.58, 0.28), 2.2, 7.5], ["Luz_Vela", Color(1.0, 0.75, 0.45), 0.7, 3.5]]:
+	for item in [["Luz_Lareira", Color(1.0, 0.56, 0.26), 2.6, 8.0], ["Luz_Vela", Color(1.0, 0.75, 0.45), 0.7, 3.5]]:
 		var marca: Node3D = casa.find_child(item[0], true, false)
 		var luz := OmniLight3D.new(); luz.light_color = item[1]; luz.light_energy = item[2]; luz.omni_range = item[3]
 		luz.shadow_enabled = true; luz.omni_shadow_mode = OmniLight3D.SHADOW_CUBE; luz.shadow_bias = 0.04
@@ -342,20 +371,56 @@ func montar_casa() -> void:
 	for gr in grama:
 		(gr.mat as ShaderMaterial).set_shader_parameter("casa_ret", Vector4(CASA_POS.x, CASA_POS.y, 2.3, 2.5))
 		(gr.mat as ShaderMaterial).set_shader_parameter("casa_ang", rot)
-	# obstáculos (no espaço da casa, em metros): corpo, degraus, lenheiro, barril
-	var inv := casa.global_transform.affine_inverse()
-	for c in [[Vector2(0, 0), Vector2(2.45, 2.62), 9.0], [Vector2(-0.55, 3.05), Vector2(0.8, 0.55), 1.0],
-			[Vector2(2.6, -1.15), Vector2(0.5, 0.78), 2.0], [Vector2(-2.5, -2.65), Vector2(0.42, 0.42), 1.2]]:
-		var t := Transform3D(Basis.IDENTITY, Vector3(-c[0].x, 0, -c[0].y)) * inv
-		caixas.append([t, c[1], c[2], casa.global_position.y])
+	# obstáculos (no espaço da casa, em metros; x para o lado, z para a frente): paredes com o vão da porta
+	# (a pedra do alicerce engrossa as paredes por fora), móveis, lareira, chaminé, lenheiro, barril, toras
+	casa_inv = casa.global_transform.affine_inverse()
+	var C := func(cx: float, cz: float, hx: float, hz: float, alt: float, tipo := "") -> void:
+		caixas.append([Transform3D(Basis.IDENTITY, Vector3(-cx, 0, -cz)) * casa_inv, Vector2(hx, hz), alt, casa.global_position.y, tipo])
+	C.call(-2.07, 0.0, 0.24, 2.5, 9.0)                         # parede esquerda
+	C.call(2.07, 0.0, 0.24, 2.5, 9.0)                          # parede direita
+	C.call(0.0, -2.27, 2.3, 0.24, 9.0)                         # parede do fundo
+	C.call(-1.71, 2.27, 0.56, 0.24, 9.0)                       # frente: à esquerda da porta
+	C.call(1.12, 2.27, 1.07, 0.24, 9.0)                        # frente: à direita da porta
+	C.call(-0.55, 2.27, 0.6, 0.12, 3.2, "porta")               # a porta fechada
+	C.call(-0.75, 0.6, 0.42, 0.42, 1.2)                        # mesa
+	C.call(-1.27, -1.01, 0.5, 0.96, 1.0)                       # cama
+	C.call(1.52, -1.1, 0.33, 0.92, 9.0)                        # lareira
+	C.call(2.6, -1.15, 0.5, 0.72, 2.0)                         # lenheiro
+	C.call(-2.86, -2.87, 0.42, 0.42, 1.2)                       # barril
+	C.call(3.4, -0.25, 0.35, 0.35, 0.5)                        # toras soltas
+	# a grama não nasce dentro da casa
+	for gr in grama:
+		(gr.mat as ShaderMaterial).set_shader_parameter("casa_ret", Vector4(CASA_POS.x, CASA_POS.y, 2.3, 2.5))
+		(gr.mat as ShaderMaterial).set_shader_parameter("casa_ang", rot)
+
+var casa_inv := Transform3D()
+var casa_porta_aberta := false
+const CASA_DEGRAUS := [[-0.77, 3.23, 0.5, -0.04], [-0.31, 3.27, 0.5, -0.04], [-0.55, 2.97, 0.5, 0.2], [-0.55, 2.75, 0.42, 0.42]]
+
+func chao(x: float, z: float) -> float:
+	# altura do chão: o terreno, o piso de dentro da casa, a soleira da porta e os degraus
+	var g := Terreno.h(x, z)
+	if casa == null: return g
+	var l := casa_inv * Vector3(x, 0, z)
+	if absf(l.x) > 3.0 or absf(l.z) > 3.8: return g
+	var base := casa.global_position.y
+	if absf(l.x) < 1.84 and absf(l.z) < 2.04: return maxf(g, base + 0.55)
+	if absf(l.x + 0.55) < 0.62 and l.z >= 2.0 and l.z < 2.45: return maxf(g, base + 0.55)   # soleira
+	for d in CASA_DEGRAUS:
+		if Vector2(l.x - d[0], l.z - d[1]).length() < d[2]: g = maxf(g, base + d[3])
+	return g
+
+func perto_da_porta() -> bool:
+	if casa == null: return false
+	var l := casa_inv * Vector3(P.x, 0, P.z)
+	return absf(l.x + 0.55) < 1.3 and l.z > 0.8 and l.z < 4.2
 
 func casa_atualiza(dt: float) -> void:
 	if casa == null: return
 	# a porta abre (para dentro) quando o gnomo chega perto dela, e fecha quando ele vai embora
-	var porta_mundo := casa.global_transform * Vector3(-0.55, 0, 2.6)
-	var perto := Vector2(P.x - porta_mundo.x, P.z - porta_mundo.z).length() < 3.2
-	var alvo := 1.75 if perto else 0.0
-	casa_porta_ang = move_toward(casa_porta_ang, alvo, dt * (1.6 if perto else 1.1))
+	var alvo := 1.75 if casa_porta_aberta else 0.0
+	casa_porta_ang = move_toward(casa_porta_ang, alvo, dt * 1.5)
+	if ui_porta: ui_porta.visible = perto_da_porta(); ui_porta.text = "E  " + ("fechar a porta" if casa_porta_aberta else "abrir a porta")
 	var e := casa_porta_ang / 1.75
 	casa_porta.rotation.y = -1.75 * (e * e * (3.0 - 2.0 * e))
 	# lareira tremulando; à noite as luzes de dentro ficam mais fortes
@@ -366,6 +431,7 @@ func casa_atualiza(dt: float) -> void:
 
 func caixa_empurra(p: Vector2, folga: float) -> Vector2:
 	for c in caixas:
+		if c[4] == "porta" and casa_porta_ang > 0.9: continue   # porta aberta: dá para passar
 		var tl: Transform3D = c[0]; var meia: Vector2 = c[1]
 		var l := tl * Vector3(p.x, 0, p.y)
 		var hx := meia.x + folga; var hz := meia.y + folga
@@ -377,7 +443,16 @@ func caixa_empurra(p: Vector2, folga: float) -> Vector2:
 	return p
 
 func bate_caixa(p: Vector3) -> bool:
+	# telhado (por cima e por baixo) e chaminé
+	if casa != null:
+		var lc := casa_inv * p
+		var yl := lc.y
+		if absf(lc.x) < 2.75 and absf(lc.z) < 2.85:
+			var zt := 6.75 - 1.634 * absf(lc.x)
+			if yl > zt - 0.45 and yl < zt + 0.55: return true
+			if absf(lc.x - 1.05) < 0.55 and absf(lc.z + 1.1) < 0.55 and yl > 3.5: return true
 	for c in caixas:
+		if c[4] == "porta" and casa_porta_ang > 0.9: continue
 		var l: Vector3 = (c[0] as Transform3D) * Vector3(p.x, 0, p.z)
 		var meia: Vector2 = c[1]
 		if absf(l.x) < meia.x + 0.3 and absf(l.z) < meia.y + 0.3 and p.y < float(c[3]) + float(c[2]): return true
@@ -964,13 +1039,22 @@ func montar_barba(sk: Skeleton3D) -> void:
 func montar_ui() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	ui_dica = Label.new()
-	ui_dica.text = "WASD andar · Shift correr · Espaço pular · T acelera o tempo · mouse gira a câmera · roda zoom · Esc solta o mouse"
+	ui_dica.text = "WASD andar · Shift correr · Espaço pular · E porta · T acelera o tempo · mouse gira a câmera · roda zoom · Esc solta o mouse"
 	ui_dica.add_theme_font_size_override("font_size", 17)
 	ui_dica.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
 	ui_dica.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
 	ui_dica.add_theme_constant_override("shadow_offset_y", 2)
 	ui_dica.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); ui_dica.position += Vector2(18, -40)
 	cl.add_child(ui_dica)
+	ui_porta = Label.new()
+	ui_porta.add_theme_font_size_override("font_size", 24)
+	ui_porta.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	ui_porta.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	ui_porta.add_theme_constant_override("shadow_offset_y", 2)
+	ui_porta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ui_porta.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); ui_porta.position += Vector2(-150, -110); ui_porta.size.x = 300
+	ui_porta.visible = false
+	cl.add_child(ui_porta)
 	ui_hora = Label.new()
 	ui_hora.add_theme_font_size_override("font_size", 22)
 	ui_hora.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
@@ -996,6 +1080,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif ev.is_action_pressed("jump"):
 		jump_q = true
+	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_E:
+		if perto_da_porta(): casa_porta_aberta = not casa_porta_aberta
 
 func play(n: String, blend := 0.12, speed := 1.0, at := -1.0) -> void:
 	if cur_anim != n:
@@ -1061,7 +1147,7 @@ func step(dt: float) -> void:
 			P.vy = VJ; P.ground = false
 			mole_ev += 1.2   # estica um pouco ao sair do chão
 			play("SaltoAr", 0.07, 1.25 if run else 1.0, 0.0)
-	var g := Terreno.h(P.x, P.z)
+	var g := chao(P.x, P.z)
 	if P.ground and P.y - g <= 0.35:
 		P.y = g
 	else:
@@ -1201,7 +1287,7 @@ func pisada(raio: float, volta: float) -> void:
 
 func atualizar_rastro(dt: float) -> void:
 	var vivos: Array = []   # o pedaço "agora" (não guardado): onde o gnomo está
-	var pes: float = P.y - Terreno.h(P.x, P.z)
+	var pes: float = P.y - chao(P.x, P.z)
 	var aqui := Vector2(P.x, P.z)
 	rastro_t += dt
 	if rastro_t >= 0.12:
@@ -1240,7 +1326,7 @@ func view() -> void:
 		var dl := 0.3
 		while dl < ate:
 			var p := t + dd * dl
-			if p.y < Terreno.h(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p) or bate_caixa(p):
+			if p.y < chao(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p) or bate_caixa(p):
 				return maxf(dl - 0.3, 0.3)
 			dl += 0.1
 		return ate
@@ -1276,7 +1362,7 @@ func view() -> void:
 	var hit: float = livre.call(dir, dist)
 	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, get_process_delta_time() * 2.2)
 	var pos := t + dir * minf(dist, cam_ds)
-	pos.y = maxf(pos.y, Terreno.h(pos.x, pos.z) + 0.35)
+	pos.y = maxf(pos.y, chao(pos.x, pos.z) + 0.35)
 	cam.global_position = pos
 	cam.look_at(t, Vector3.UP)
 	# a grama e o chão acompanham o gnomo

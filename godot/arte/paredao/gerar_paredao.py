@@ -7,7 +7,7 @@ import bpy
 
 SAIDA = sys.argv[1]
 R0 = 262.0; INCLINA = 0.10
-NC = 2448            # colunas em volta (~67 cm entre elas; o detalhe fino vem do mapa normal)
+NC = 1908            # colunas em volta (~86 cm entre elas; o detalhe fino vem do mapa normal)
 NSEG = 36            # pedaços (cada um ~46 m), para o jogo só desenhar o que a câmera vê
 U_TOTAL = 1644.0     # comprimento da textura em volta (múltiplo de 2, 3 e 12 m: os ladrilhos fecham sem emenda)
 

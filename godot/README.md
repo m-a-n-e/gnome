@@ -93,3 +93,11 @@ Casinha de reboco e enxaimel com telhado íngreme de telhas de madeira e musgo, 
 ### Troncos de madeira
 Os troncos das árvores usam as madeiras da casa: **metade** com a madeira dos pilares (`assets/casa/viga_*`) e **metade** com a variação avermelhada (`assets/casa/madeira2_*`, mesma receita em `arte/casa/gerar_texturas_casa.py`, outra cor), sorteado pela posição de cada árvore (`shaders/arvore_vento.gdshaderinc`, `usa_madeira`). O veio corre ao longo do tronco; a escala (1 ladrilho = 2 m) é medida de cada modelo em `metros_por_uv()` (`main.gd`). A lenha do lenheiro também é da variação.
 
+### Casa: entrar, porta com E e polimento
+- **Entrar na casa**: a porta abre e fecha com **E** (dica na tela quando o gnomo está perto, por fora ou por dentro). As paredes, a porta fechada, a mesa, a cama, a lareira, o lenheiro, o barril e as toras seguram o gnomo e a câmera (`caixas` em `montar_casa()`); a câmera também não atravessa o telhado nem a chaminé (`bate_caixa`). O chão do gnomo vem de `chao()`: terreno, piso da casa, soleira e os degraus de rodelas (`CASA_DEGRAUS`).
+- **Alicerce** feito por `muro_pedras()` (`gerar_casa.py`): primeiro pedras grandes, depois médias e pedrinhas nos vãos, cada uma com formato (achatada, quinas cortadas) e tom diferentes; tufos de musgo rasteiros, mais no fundo e no lado esquerdo.
+- **Calha** logo abaixo da beirada, com caimento para o fundo, tampas nas pontas e ganchos; a água sai por um bocal, o cano desce preso no esteio e termina sobre a boca do **barril**, que é oco, com fundo, aros e água dentro. Barril e toras soltas assentam no terreno (`Lenha_Solta` é peça própria); os degraus e os esteios do lenheiro descem para dentro do chão.
+- **Lareira nova**: pés e coifa de pedra até o telhado, fundo com fuligem, consolo de madeira com potes, soleira de pedras lisas, cães de ferro, lenha cruzada queimada, brasas pulsando (`modo 6`), chamas em cartões cruzados (`shaders/fogo.gdshader`) e faíscas.
+- **Tecidos do interior** (`gerar_texturas_casa.py`): tapete trançado redondo, colcha de retalhos costurada (com dobra) e linho no colchão, travesseiro e vela; cama com cabeceira de tábuas.
+- `shaders/casa.gdshader` desenha os dois lados das peças (nada some visto por trás) e usa a cor do vértice para dar um tom a cada pedra.
+
