@@ -19,3 +19,8 @@ Um dia dura 16 minutos; segure T para acelerar. Uma noite a cada 7 (a primeira, 
 
 ## Barba do gnomo
 A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gerada por `tools/separar_barba.py` a partir do modelo original. Ela fica presa a uma corrente de ossos (`beard.1 → beard.3`); no corpo, o relevo dela foi apagado: o peito virou uma superfície lisa r(altura, ângulo) — a barriga redonda espelhada das costas, ajustada às bordas reais e recolhida só onde passaria da barba — na cor da roupa; para conferir, `tools/shots.gd -- peito` fotografa o gnomo sem a barba; a barba tem frente, costas e aro, formando um volume fechado. O corpo e a barba usam cores chapadas gravadas nos vértices (vermelho, verde, branco, preto e pele) em vez da textura, que tinha pontinhos e vazava cor entre as ilhas de UV quando vista de longe. Em `main.gd`, `montar_barba()` cria um `SpringBoneSimulator3D` que faz a barba balançar com o passo, a corrida, o pulo e as viradas, com uma esfera de colisão na barriga para ela não atravessar o corpo. Ajuste o balanço em `BARBA_ANIM` (quanto do balanço que vem das animações do modelo fica; hoje 30%), `BARBA_RIGIDEZ`, `set_drag` e `set_gravity`.
+
+## Chapéu e pulo
+- A ponta do chapéu (`hat2 → hat3`) é uma corrente de mola sem gravidade (`montar_barba()`, `CHAPEU_RIGIDEZ`): tomba para o lado oposto quando o gnomo anda, vira ou pula.
+- Pulo em movimento: as pernas seguem com a animação de andar (ou de correr, com Shift) no ar e não há animação de aterrissagem; pulo parado usa a animação de pulo.
+- Entre os olhos e o nariz a malha é pintada de pele (`separar_barba.py`).

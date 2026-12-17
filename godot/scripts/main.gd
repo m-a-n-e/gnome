@@ -15,7 +15,10 @@ var cur_anim := ""
 var chao_mat: ShaderMaterial
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
-const BARBA_RIGIDEZ := 4.5
+var pulo_andando := false
+var chapeu: SpringBoneSimulator3D
+const CHAPEU_RIGIDEZ := 2.0
+const BARBA_RIGIDEZ := 10.0
 const BARBA_ANIM := 0.3   # quanto do balanço da barba que vem das animações fica (0 a 1)
 var troncos: Array = []  # [Vector2 posição, raio] para o gnomo não atravessar
 var ui_dica: Label
@@ -334,8 +337,8 @@ func montar_barba(sk: Skeleton3D) -> void:
 	barba.set_end_bone_length(0, 0.15)
 	barba.set_radius(0, 0.045)
 	barba.set_stiffness(0, BARBA_RIGIDEZ)
-	barba.set_drag(0, 0.75)
-	barba.set_gravity(0, 1.0)
+	barba.set_drag(0, 0.9)
+	barba.set_gravity(0, 0.3)
 	barba.set_gravity_direction(0, Vector3.DOWN)
 	# a barba não entra na barriga
 	var bar := SpringBoneCollisionSphere3D.new(); bar.name = "Barriga"
@@ -343,6 +346,20 @@ func montar_barba(sk: Skeleton3D) -> void:
 	bar.set_bone_name("body"); bar.radius = 0.3
 	bar.set_position_offset(Vector3(0, 0.24, 0.03))
 	barba.set_enable_all_child_collisions(0, true)
+	# o chapéu: a ponta (hat2 → hat3) também é uma corrente de mola, sem gravidade (fica de pé),
+	# que tomba para o lado oposto quando o gnomo anda, vira ou pula
+	chapeu = SpringBoneSimulator3D.new(); chapeu.name = "BalancoChapeu"
+	sk.add_child(chapeu)
+	chapeu.setting_count = 1
+	chapeu.set_root_bone_name(0, "hat2")
+	chapeu.set_end_bone_name(0, "hat3")
+	chapeu.set_extend_end_bone(0, true)
+	chapeu.set_end_bone_direction(0, SpringBoneSimulator3D.BONE_DIRECTION_FROM_PARENT)
+	chapeu.set_end_bone_length(0, 0.32)
+	chapeu.set_radius(0, 0.05)
+	chapeu.set_stiffness(0, CHAPEU_RIGIDEZ)
+	chapeu.set_drag(0, 0.45)
+	chapeu.set_gravity(0, 0.0)
 
 func montar_ui() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
@@ -431,7 +448,10 @@ func step(dt: float) -> void:
 		P.x = np.x; P.z = np.y
 		P.face = turn(P.face, atan2(vx, vz), minf(1.0, dt * 14.0))
 	if jump_q and P.ground:
-		P.vy = VJ; P.ground = false; play("Jump", 0.05, 0.9, 0.32); land_t = 0.0
+		# pulando em movimento, as pernas seguem andando/correndo no ar; parado, usa a animação de pulo
+		pulo_andando = len_ > 0
+		P.vy = VJ; P.ground = false; land_t = 0.0
+		if not pulo_andando: play("Jump", 0.05, 0.9, 0.32)
 	jump_q = false
 	var g := Terreno.h(P.x, P.z)
 	if P.ground and P.y - g <= 0.35:
@@ -440,11 +460,14 @@ func step(dt: float) -> void:
 		P.ground = false; P.vy -= G * dt
 		var ny: float = P.y + P.vy * dt
 		if P.vy <= 0 and ny <= g:
-			P.y = g; P.vy = 0.0; P.ground = true; play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
+			P.y = g; P.vy = 0.0; P.ground = true; var foi_andando := pulo_andando; pulo_andando = false
+			if not foi_andando and len_ == 0: play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
 			pisada(0.9, 7.0)   # ao cair, a grama em volta abaixa de uma vez
 		else:
 			P.y = ny
 	land_t -= dt
+	if not P.ground and pulo_andando:
+		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
 	if P.ground and (land_t <= 0 or len_ > 0):
 		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
 	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y

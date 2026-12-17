@@ -83,6 +83,9 @@ for _ in range(6):
         if bc.max() >= 2: novo_tc[ti] = bc.argmax()
     if (novo_tc == tc).all(): break
     tc = novo_tc
+# entre os olhos e o nariz é pele (o branco que sobrava ali parecia um buraco)
+ct = P[I].mean(1)
+tc[(tc == 2) & ((ct[:, 1] > 0.74) | ((ct[:, 1] > 0.69) & (np.abs(ct[:, 0]) > 0.1))) & (ct[:, 2] > 0.12) & (np.abs(ct[:, 0]) < 0.3)] = 4
 # vértice compartilhado por triângulos de cores diferentes é duplicado (borda nítida)
 chave = {}; novos_v = []; I2 = np.zeros_like(I)
 for ti, t in enumerate(I):
@@ -177,7 +180,7 @@ anel = inb.copy()
 for _ in range(3):
     anel = anel | (A @ anel.astype(float) > 0)
 corw = np.ones(nw, bool); np.logical_and.at(corw, wid, np.isin(vcor, [1, 2]))   # só mexe no branco e no verde
-livre = anel & podew & (Pw[:, 1] < 0.85)
+livre = anel & podew & (corw | (Pw[:, 1] < 0.6)) & (Pw[:, 1] < 0.85)   # perto do rosto, pele e chapéu ficam onde estão
 L2 = (L @ L).tocsr()
 F = np.where(livre)[0]; Cc = np.where(~livre)[0]
 M = L[F][:, F].tocsc(); R = L[F][:, Cc]   # harmônica: sem ondas nem relevo
@@ -334,11 +337,15 @@ j['nodes'][rig]['children'].append(len(j['nodes']) - 1)
 C2 = C.copy()
 dom2 = J[np.arange(len(J)), W.argmax(1)]
 verde = np.append(lin(PAL[1].astype(float)), 1.0)
-mk = kf * (vcor != 3)   # tudo o que foi alisado vira roupa (menos o preto do cinto)
+mk = kf * np.isin(vcor, [1, 2])   # o que foi alisado vira roupa (pele, chapéu e cinto mantêm a cor)
 # todo o branco da frente do corpo (o que sobra em volta da barba) também vira roupa
 mk[(vcor == 2) & (P[:, 1] < 0.8) & np.isin(dom2, [BODY, BEARD])] = 1.0
 mk = mk[:, None]
 C2 = (C2 * (1 - mk) + verde * mk).astype(np.float32)
+# perto do rosto, o que sobra por baixo da barba é pele (se a borda dela recuar, aparece rosto e não roupa)
+pele = np.append(lin(PAL[4].astype(float)), 1.0)
+rosto = (vcor == 2) & (P[:, 1] > 0.6) & (P[:, 2] > 0.1)
+C2[rosto] = pele
 # o corpo não segue mais o osso da barba: o peso que era dela passa para o corpo
 Jc = J.copy(); Wc = W.astype(np.float32).copy()
 for i in np.where((J == BEARD).any(1))[0]:

@@ -51,7 +51,18 @@ func _init() -> void:
 		var b1 := sk.find_bone("beard.1"); var b3 := sk.find_bone("beard.3")
 		var r0: Vector3 = sk.get_bone_global_rest(b3).origin - sk.get_bone_global_rest(b1).origin
 		DirAccess.make_dir_recursive_absolute("/tmp/shots")
-		var fases := [["parado", "", 1.5], ["andando", "move_forward", 2.0], ["correndo", "run", 2.0], ["freou", "", 1.2], ["pulo", "jump", 1.4]]
+		var fases := [["parado", "", 1.5], ["andando", "move_forward", 2.0], ["puloandando", "jump", 1.2], ["correndo", "run", 2.0], ["pulocorrendo", "jump", 1.2], ["freou", "", 1.2], ["pulo", "jump", 1.4]]
+		var h1 := sk.find_bone("hat1"); var h2 := sk.find_bone("hat2"); var h3 := sk.find_bone("hat3")
+		var c0: Vector3 = sk.get_bone_global_rest(h3).origin - sk.get_bone_global_rest(h2).origin
+		var med := [0.0, 0.0]   # mola da barba, mola do chapéu (lidas depois dos modificadores)
+		sk.skeleton_updated.connect(func():
+			var r: Vector3 = sk.get_bone_global_pose(b3).origin - sk.get_bone_global_pose(b1).origin
+			var bb: Basis = sk.get_bone_global_pose(sk.find_bone("beard")).basis
+			med[0] = maxf(med[0], rad_to_deg(r.angle_to(bb * r0)))
+			var rc: Vector3 = sk.get_bone_global_pose(h3).origin - sk.get_bone_global_pose(h2).origin
+			var hb: Basis = sk.get_bone_global_pose(h1).basis
+			med[1] = maxf(med[1], rad_to_deg(rc.angle_to(hb * c0)))
+		)
 		var log := ""
 		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 40
 		for f in fases:
@@ -59,7 +70,8 @@ func _init() -> void:
 			elif f[1] == "move_forward": Input.action_press("move_forward")
 			elif f[1] == "jump": main.jump_q = true
 			else: Input.action_release("move_forward"); Input.action_release("run")
-			var t := 0.0; var mx := 0.0; var mxa := 0.0; var fotos := 0
+			var t := 0.0; var mx := 0.0; var mxa := 0.0; var fotos := 0; var anims := {}
+			med[0] = 0.0; med[1] = 0.0
 			while t < f[2]:
 				await process_frame
 				var dt := get_root().get_process_delta_time() if false else 1.0 / 60.0
@@ -70,12 +82,12 @@ func _init() -> void:
 				var r: Vector3 = sk.get_bone_global_pose(b3).origin - sk.get_bone_global_pose(b1).origin
 				var bb: Basis = sk.get_bone_global_pose(sk.find_bone("beard")).basis
 				var bo: Basis = sk.get_bone_global_pose(sk.find_bone("body")).basis
-				var ang := rad_to_deg(r.angle_to(bb * r0)); mx = maxf(mx, ang)
+				anims[main.cur_anim] = true
 				mxa = maxf(mxa, rad_to_deg((bo * r0).angle_to(bb * r0)))
 				if t > f[2] * 0.3 * (fotos + 1) and fotos < 3:
 					fotos += 1
 					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/barba_%s_%d.png" % [f[0], fotos])
-			log += "%s: mola %.1f°, animação do osso da barba %.1f°\n" % [f[0], mx, mxa]
+			log += "%s: mola barba %.1f°, ponta do chapéu %.1f°, animação do osso da barba %.1f°, animações %s\n" % [f[0], med[0], med[1], mxa, anims.keys()]
 		print(log)
 		Input.action_release("move_forward"); Input.action_release("run")
 		for i in 60: await process_frame
@@ -96,10 +108,31 @@ func _init() -> void:
 		var ht: Transform3D = main.hero.global_transform
 		for k in 2:
 			bm.visible = k == 1
-			for v in [[0.0, 2.4, 0.5], [2.0, 1.4, 0.5], [-1.6, 0.9, 0.3], [1.2, 1.6, 0.05], [0.0, 1.8, -0.2]]:
-				cam.global_position = ht * Vector3(v[0], v[2], v[1]); cam.look_at(ht * Vector3(0, 0.4, 0.2)); cam.current = true
+			for v in [[0.0, 2.4, 0.5], [2.0, 1.4, 0.5], [-1.6, 0.9, 0.3], [1.2, 1.6, 0.05], [0.0, 1.8, -0.2], [0.0, 1.0, 0.8], [0.6, 0.9, 0.8]]:
+				cam.global_position = ht * Vector3(v[0], v[2], v[1]); cam.look_at(ht * (Vector3(0, 0.78, 0.25) if v[2] > 0.7 else Vector3(0, 0.4, 0.2))); cam.current = true
 				for i in 3: await process_frame
 				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/peito_%d_%.1f_%.1f.png" % [k, v[0], v[2]])
+	elif sc == "chapeu":
+		# o chapéu visto de lado: anda, para, vira, pula
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 45
+		var sk: Skeleton3D = main.hero.find_child("Skeleton3D", true, false)
+		var h3 := sk.find_bone("hat3")
+		var seq := [["move_forward", 0.6], ["move_forward", 0.6], ["", 0.25], ["", 0.25], ["", 0.6], ["move_left", 0.3], ["move_left", 0.3], ["", 0.4]]
+		var i := 0
+		for e in seq:
+			Input.action_release("move_forward"); Input.action_release("move_left")
+			if e[0] != "": Input.action_press(e[0])
+			var t := 0.0
+			while t < e[1]:
+				await process_frame
+				t += main.get_process_delta_time()
+				var ht: Transform3D = main.hero.global_transform
+				cam.global_position = ht.origin + Vector3(3.2, 1.2, 0.0); cam.look_at(ht.origin + Vector3(0, 0.9, 0)); cam.current = true
+			var tip: Vector3 = main.hero.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(h3).origin)
+			print("chapéu ", i, " ", e[0], " ponta(local) ", tip)
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/chapeu_%d.png" % i)
+			i += 1
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
