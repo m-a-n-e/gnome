@@ -8,6 +8,7 @@ const ANDA := 3.2
 const CORRE := 5.2
 
 var cam: Camera3D
+var pos_mat: ShaderMaterial
 var sun: DirectionalLight3D
 var hero: Node3D
 var ap: AnimationPlayer
@@ -27,6 +28,9 @@ var pos_ant := Vector3.ZERO
 var vento_chapeu := Vector3.ZERO
 const BARBA_RIGIDEZ := 10.0
 const BARBA_ANIM := 0.3   # quanto do balanço da barba que vem das animações fica (0 a 1)
+var copas: Array = []    # [centro da copa, meia-medida, altura do chão] de cada árvore (folhas caindo)
+var folhas_caindo: Array = []
+var folhas_t := 0.0
 var troncos: Array = []  # [Vector2 posição, raio] para o gnomo não atravessar
 var ui_dica: Label
 var ui_hora: Label
@@ -69,6 +73,7 @@ func _ready() -> void:
 	montar_chao()
 	montar_grama()
 	await montar_arvores()
+	montar_folhas_caindo()
 	montar_gnomo()
 	montar_ui()
 	ciclo()
@@ -93,6 +98,10 @@ func montar_ambiente() -> void:
 	env.fog_sky_affect = 0.0
 	env.glow_enabled = true; env.glow_intensity = 0.25; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.6
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.0
+	# sombra de contato (oclusão de ambiente em tela): pé das árvores, debaixo do gnomo, dobras da grama
+	env.ssao_enabled = true; env.ssao_radius = 1.2; env.ssao_intensity = 1.6; env.ssao_power = 1.4
+	env.ssao_detail = 0.5; env.ssao_light_affect = 0.15
+	env.glow_bloom = 0.04; env.glow_strength = 1.1
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun = DirectionalLight3D.new(); sun.name = "Sol"
 	sun.light_color = Color(1.0, 0.98, 0.92); sun.light_energy = 1.1
@@ -109,6 +118,13 @@ func montar_ambiente() -> void:
 	add_child(luz_aurora)
 	luz_aurora.look_at_from_position(Vector3.ZERO, -Vector3(0.0, 0.75, 0.66).normalized(), Vector3.UP)
 	cam = Camera3D.new(); cam.fov = 60.0; cam.near = 0.05; cam.far = 900.0; add_child(cam); cam.current = true
+	# pós-processamento (profundidade de campo nas árvores distantes, vinheta, granulado, tom, aberração)
+	pos_mat = ShaderMaterial.new(); pos_mat.shader = load("res://shaders/pos.gdshader")
+	var pq := MeshInstance3D.new(); pq.name = "PosProcessamento"
+	var qm := QuadMesh.new(); qm.size = Vector2(2, 2); pq.mesh = qm
+	pq.material_override = pos_mat; pq.extra_cull_margin = 16384.0
+	pq.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not OS.has_environment("SEM_POS"): cam.add_child(pq)
 
 func montar_chao() -> void:
 	var mi := MeshInstance3D.new(); mi.name = "Chao"
@@ -166,11 +182,10 @@ const ARVORES := [
 	{nome = "Walnut", peso = 2, tronco = 0.5},
 ]
 const LONGE := 75.0   # a partir daqui cada árvore vira um "cartão" (impostor) bem mais leve
-const ESTACAO := "autumn"
 
-func modelo_arvore(pack: Node, nome: String, mats: Dictionary) -> Dictionary:
-	var mi: MeshInstance3D = pack.find_child("%s (%s)" % [nome, ESTACAO], true, false)
-	var mesh: Mesh = mi.mesh
+func modelo_arvore(nome: String, mats: Dictionary) -> Dictionary:
+	# malhas tiradas do pacote por tools/extrair_arvores.gd (texturas comprimidas, casca virada do lado certo)
+	var mesh: Mesh = load("res://assets/arvores/%s.res" % nome)
 	var alt := mesh.get_aabb().end.y
 	var lista: Array = []
 	for i in mesh.get_surface_count():
@@ -190,13 +205,11 @@ func modelo_arvore(pack: Node, nome: String, mats: Dictionary) -> Dictionary:
 	return {mesh = mesh, mats = lista, alt = alt}
 
 func montar_arvores() -> void:
-	var pack: Node = (load("res://assets/arvores/pacote_arvores.glb") as PackedScene).instantiate()
 	var mats := {}
 	var arv: Array = []; var pesos: Array = []
 	for a in ARVORES:
-		var md := modelo_arvore(pack, a.nome, mats); md.tronco = a.tronco
+		var md := modelo_arvore(a.nome, mats); md.tronco = a.tronco
 		arv.append(md); pesos.append(a.peso)
-	pack.free()
 	# cartão de longe de cada modelo: fotografa a árvore uma vez e usa a foto num quadrado virado para a câmera
 	for md in arv: md.foto = await fotografar(md)
 	var rng := RandomNumberGenerator.new(); rng.seed = 2026
@@ -229,6 +242,9 @@ func montar_arvores() -> void:
 		c.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		base.add_child(c)
 		if tronco > 0.0: troncos.append([p, tronco * esc])
+		var bb: AABB = (md.mesh as Mesh).get_aabb()
+		copas.append([base.position + Vector3(0.0, (bb.position.y + bb.size.y * 0.62) * esc, 0.0),
+			Vector3(bb.size.x * 0.32, bb.size.y * 0.16, bb.size.z * 0.32) * esc, base.position.y])
 	var sorteia := func() -> Dictionary:
 		var tot := 0
 		for w in pesos: tot += w
@@ -262,6 +278,76 @@ func montar_arvores() -> void:
 			var md: Dictionary = sorteia.call(); var esc := rng.randf_range(0.85, 1.2)
 			por.call(md, p, esc, md.tronco); postas.append([p, 4.0 * esc])
 
+
+const FOLHAS_EMISSORES := 18   # só as árvores mais perto do gnomo soltam folhas
+const FOLHAS_POR_ARVORE := 9
+const FOLHAS_VIDA := 11.0
+
+func montar_folhas_caindo() -> void:
+	# folhinhas (um losango dobrado) nos verdes da grama, que caem girando e balançando com o vento
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := [Vector3(0, 0, -0.14), Vector3(0.07, 0.018, 0), Vector3(0, 0, 0.14), Vector3(-0.07, 0.018, 0)]
+	for t in [[0, 1, 2], [0, 2, 3]]:
+		for i in t:
+			st.set_color(Color(1, 1, 1)); st.set_normal(Vector3.UP); st.add_vertex(pts[i])
+	var folha_mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true; mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP; mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.roughness = 1.0
+	folha_mesh.surface_set_material(0, mat)
+	var cores := Gradient.new()
+	cores.set_color(0, Color("#2f7d47")); cores.set_color(1, Color("#a6e184"))
+	cores.add_point(0.55, Color("#58b85c"))
+	var cor_tex := GradientTexture1D.new(); cor_tex.gradient = cores
+	var encolhe := Curve.new(); encolhe.add_point(Vector2(0, 0.6)); encolhe.add_point(Vector2(0.08, 1.0))
+	encolhe.add_point(Vector2(0.85, 1.0)); encolhe.add_point(Vector2(1.0, 0.0))
+	var enc_tex := CurveTexture.new(); enc_tex.curve = encolhe
+	var raiz := Node3D.new(); raiz.name = "FolhasCaindo"; add_child(raiz)
+	for i in FOLHAS_EMISSORES:
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.direction = Vector3(0, -1, 0); pm.spread = 25.0
+		pm.initial_velocity_min = 0.5; pm.initial_velocity_max = 0.8
+		pm.gravity = Vector3.ZERO
+		pm.turbulence_enabled = true; pm.turbulence_noise_strength = 1.6; pm.turbulence_noise_scale = 2.2
+		pm.turbulence_noise_speed_random = 0.4; pm.turbulence_influence_min = 0.08; pm.turbulence_influence_max = 0.2
+		pm.particle_flag_rotate_y = true
+		pm.angle_min = 0.0; pm.angle_max = 360.0
+		pm.angular_velocity_min = -160.0; pm.angular_velocity_max = 160.0
+		pm.scale_min = 0.8; pm.scale_max = 1.5
+		pm.scale_curve = enc_tex
+		pm.color_initial_ramp = cor_tex
+		var gp := GPUParticles3D.new()
+		gp.amount = FOLHAS_POR_ARVORE; gp.lifetime = FOLHAS_VIDA; gp.preprocess = FOLHAS_VIDA
+		gp.randomness = 1.0; gp.local_coords = false
+		gp.process_material = pm; gp.draw_pass_1 = folha_mesh
+		gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gp.visibility_aabb = AABB(Vector3(-12, -14, -12), Vector3(24, 20, 24))
+		gp.emitting = false
+		raiz.add_child(gp)
+		folhas_caindo.append(gp)
+	atualizar_folhas(true)
+
+func atualizar_folhas(ja := false) -> void:
+	# a cada segundo, os emissores vão para as árvores mais perto do gnomo
+	var perto: Array = []
+	for c in copas:
+		var d := Vector2(c[0].x - P.x, c[0].z - P.z).length()
+		if d < 60.0: perto.append([d, c])
+	perto.sort_custom(func(a, b): return a[0] < b[0])
+	for i in folhas_caindo.size():
+		var gp: GPUParticles3D = folhas_caindo[i]
+		if i >= perto.size(): gp.emitting = false; continue
+		var c: Array = perto[i][1]
+		gp.global_position = c[0]
+		var pm: ParticleProcessMaterial = gp.process_material
+		pm.emission_box_extents = c[1]
+		# velocidade para a folha chegar ao chão perto do fim da vida
+		var v: float = clampf((c[0].y - float(c[2])) / (FOLHAS_VIDA * 0.85), 0.3, 1.2)
+		pm.initial_velocity_min = v * 0.8; pm.initial_velocity_max = v * 1.2
+		if not gp.emitting: gp.emitting = true
+		if ja: gp.restart()
 
 func fotografar(md: Dictionary) -> Dictionary:
 	# renderiza o modelo de lado, num mundo separado, só com luz ambiente branca (fica a cor "pura")
@@ -522,7 +608,9 @@ func step(dt: float) -> void:
 	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y
 	hero.global_transform = Transform3D(Basis(Vector3.UP, P.face), Vector3(P.x, shown, P.z))
 	# a câmera volta sozinha para trás do gnomo quando ele anda
-	if len_ > 0 and ttime - last_look > 1.2:
+	# (andando em direção à câmera, com S, ela não tenta dar a volta para trás dele: girava sozinha)
+	var de_frente: bool = absf(atan2(sin(P.face + PI - out_yaw), cos(P.face + PI - out_yaw))) > 1.9
+	if len_ > 0 and not de_frente and iy >= 0.0 and ttime - last_look > 1.2:
 		var wv := 1.6
 		var dv := atan2(sin(P.face + PI - out_yaw), cos(P.face + PI - out_yaw))
 		out_yaw_vel += (wv * wv * dv - 2.0 * wv * out_yaw_vel) * dt
@@ -530,6 +618,10 @@ func step(dt: float) -> void:
 		out_yaw_vel *= 1.0 - minf(1.0, dt * 6.0)
 	out_yaw += out_yaw_vel * dt
 	atualizar_rastro(dt)
+	folhas_t -= dt
+	if folhas_t <= 0.0 and folhas_caindo.size() > 0:
+		folhas_t = 1.0; atualizar_folhas()
+	if pos_mat: pos_mat.set_shader_parameter("tempo", fmod(ttime, 100.0))
 
 # ================= dia e noite =================
 func az_sol(h: float) -> float:
@@ -564,7 +656,7 @@ func ciclo() -> void:
 	var noite_n := dia if hora >= 12.0 else dia - 1
 	var tem_aurora := posmod(noite_n, 7) == NOITE_AURORA
 	ceu_mat.set_shader_parameter("aurora", 1.0 if tem_aurora else 0.0)
-	ceu_mat.set_shader_parameter("cobertura_noite", 0.0 if tem_aurora else 0.36)
+	ceu_mat.set_shader_parameter("cobertura_noite", 0.27 if tem_aurora else 0.36)   # noite de aurora: menos nuvens, atrás dela
 	# sol
 	var e_sol := smoothstep(-0.03, 0.12, alt)
 	sun.visible = e_sol > 0.001

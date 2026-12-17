@@ -42,7 +42,7 @@ void fragment() {
 #ifdef FOLHAS
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = corte;
-	ALPHA_ANTIALIASING_EDGE = 0.25;
+	// (sem ALPHA_ANTIALIASING_EDGE: o alpha-to-coverage deixava valores inválidos na tela e o pós-processamento os espalhava)
 	BACKLIGHT = ALBEDO * 0.2;
 #else
 	if (tem_normal) NORMAL_MAP = texture(tex_normal, UV).rgb;

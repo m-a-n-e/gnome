@@ -161,6 +161,32 @@ func _init() -> void:
 			cam.global_position = ht.origin + ht.basis * Vector3(2.2, 0.25, 0.3); cam.look_at(ht.origin + Vector3(0, 0.3, 0)); cam.current = true
 			await process_frame
 			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/pes_%d.png" % j)
+	elif sc == "tecla_s":
+		# segurando S: a câmera não pode girar sozinha
+		var y0: float = main.out_yaw
+		Input.action_press("move_back")
+		for j in 10:
+			for k in 15: main.step(1.0 / 30.0); main.view()
+			print("S %.1fs câmera %.1f° gnomo %.1f°" % [j * 0.5, rad_to_deg(main.out_yaw - y0), rad_to_deg(main.P.face)])
+		Input.action_release("move_back")
+	elif sc == "folhas":
+		# perto de uma árvore, olhando a copa, sem grama: folhas caindo
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		var c: Array = main.copas[0]
+		main.P.x = c[0].x + 4.0; main.P.z = c[0].z + 4.0
+		for k in 30: await process_frame
+		main.atualizar_folhas(true)
+		for k in 60: await process_frame
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 55; cam.current = true
+		cam.global_position = Vector3(c[0].x + 7.0, c[2] + 1.6, c[0].z + 7.0); cam.look_at(Vector3(c[0].x, c[2] + 2.5, c[0].z))
+		var e := 0
+		for gp in main.folhas_caindo:
+			if gp.emitting: e += 1
+		print("emissores ligados ", e, " primeiro em ", main.folhas_caindo[0].global_position, " copa ", c)
+		for j in 2:
+			for k in (150 if j == 0 else 20): await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/folhas_%d.png" % j)
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
@@ -172,7 +198,7 @@ func _init() -> void:
 			for i in 14: await process_frame
 			await shot("hora_%04.1f" % h)
 	elif sc == "ceu2":
-		for v in [[10.0, 4.71, -0.35, 1], [13.0, PI, -0.3, 1]]:
+		for v in [[23.5, 0.3, -0.35, 0], [23.5, 0.3, -0.35, 1]]:
 			main.hora = v[0]; main.dia = v[3]; main.step(0.001)
 			main.out_yaw = v[1]; main.out_pitch = v[2]; main.out_dist = 5.0; main.cam_ds = 5.0
 			main.view()

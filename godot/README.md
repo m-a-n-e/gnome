@@ -26,3 +26,10 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 - No ar, um vento (`CHAPEU_VENTO`) puxa a ponta do chapéu para trás do movimento o tempo todo; ao cair, ela volta.
 - Entre os olhos e o nariz a malha é pintada de pele (`separar_barba.py`).
 - Botas: os "pés" do modelo eram só o fundo do corpo e, ao andar, viravam uma lâmina fina. O corpo não segue mais os ossos dos pés (`separar_barba.py`) e cada pé leva uma bota arredondada (`BOTA_TAM`, `BOTA_POS` no `main.gd`).
+
+## Árvores leves, pós-processamento e folhas caindo
+- As 6 árvores usadas foram tiradas do pacote por `tools/extrair_arvores.gd` e gravadas como `assets/arvores/<nome>.res`; o .glb de 35 MB saiu do projeto. As texturas (`assets/arvores/tex`) estão na metade do tamanho e comprimidas na placa de vídeo (VRAM). A casca vinha com os triângulos ao contrário (o lado de dentro aparecia); a extração inverte a ordem.
+- `shaders/pos.gdshader`: um quadrado na frente da câmera faz profundidade de campo (árvores distantes desfocadas, o céu nunca), tom dividido (sombras azuladas, luzes quentes), vinheta e granulado leve. O ambiente também tem oclusão de ambiente em tela (SSAO) e brilho (glow).
+- Folhas caindo: 18 emissores de partículas vão sempre para as árvores mais perto do gnomo (`montar_folhas_caindo()`, `atualizar_folhas()`).
+- Noite de aurora: volta a ter nuvens, poucas (`cobertura_noite` 0,27), atrás da aurora.
+- Andando com S (em direção à câmera) a câmera não tenta mais dar a volta para trás do gnomo.
