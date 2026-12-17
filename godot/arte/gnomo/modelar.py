@@ -141,7 +141,24 @@ def chapeu():
                 r = r0 * math.cos(q)
                 z = zt + r0 * 0.85 * math.sin(q)
             k = min(t / T0, 1.0)
-            vs.append((r * math.sin(a), -r * math.cos(a) * 0.96 + 0.06 * k ** 2, z))
+            # deformações leves de feltro de verdade (nada de cone perfeito de E.V.A.):
+            # calombos largos e suaves, um amassado de lado, aba levemente ondulada e enrolada
+            # para fora, e a ponta que pende um pouco para o lado e para trás.
+            # Na parte da cabeça (até z ~1.12) só empurra para fora, para a cabeça não atravessar.
+            f = (0.55 * math.sin(2 * a + 0.9 + 2.1 * t) + 0.35 * math.sin(3 * a - 1.3 + 3.4 * t)
+                 + 0.25 * math.sin(5 * a + 2.0 - 1.7 * t))
+            amassado = math.exp(-((t - 0.62) / 0.13) ** 2) * math.exp(-(1 - math.cos(a - 2.2)) / 0.35)
+            if z < 1.12:
+                dr = 0.008 * (f * 0.5 + 0.55)
+            else:
+                dr = 0.016 * f * min(1.0, (z - 1.12) / 0.15) - 0.035 * amassado
+            aba = max(0.0, 1 - t / 0.07)
+            dr += 0.012 * aba ** 2                      # a aba enrola um tiquinho para fora
+            z += (0.010 * math.sin(3 * a + 0.4) + 0.006 * math.sin(7 * a - 1.0)) * aba   # borda ondulada
+            r = max(r + dr * (r / 0.45) ** 0.35, 0.0) if t <= T0 else r + dr * math.cos(q)
+            kk = max(0.0, (k - 0.35) / 0.65)
+            lado = 0.05 * kk ** 2     # pende um pouco para a esquerda (só acima da cabeça)
+            vs.append((r * math.sin(a) + lado, -r * math.cos(a) * 0.96 + 0.06 * k ** 2 + 0.02 * k ** 3, z))
     for i in range(nan - 1):
         for j in range(nseg):
             a = i * nseg + j; b = i * nseg + (j + 1) % nseg
@@ -153,7 +170,7 @@ def chapeu():
     for p in ob.data.polygons: p.use_smooth = True
     so = ob.modifiers.new("Espessura", 'SOLIDIFY'); so.thickness = 0.03; so.offset = -1; so.use_rim = True; so.use_even_offset = True
     tx = bpy.data.textures.new("FeltroOndas", 'CLOUDS'); tx.noise_scale = 0.18
-    dp = ob.modifiers.new("Ondulado", 'DISPLACE'); dp.texture = tx; dp.strength = 0.012; dp.mid_level = 0.5
+    dp = ob.modifiers.new("Ondulado", 'DISPLACE'); dp.texture = tx; dp.strength = 0.016; dp.mid_level = 0.5
     dp.texture_coords = 'OBJECT'
     md = ob.modifiers.new("Suave", 'SUBSURF'); md.levels = 1; md.render_levels = 2
     return ob

@@ -51,3 +51,8 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 - **SaltoQueda** (aterrissagem): impacto achatando o corpo, braços acompanham, pequeno repique e volta ao repouso.
 
 No jogo (`main.gd`) o pulo espera ~0,11 s de antecipação antes de sair do chão; ao cair, parado toca a aterrissagem inteira, andando/correndo só o impacto e segue a caminhada. Cair de um barranco também usa a pose de no ar.
+
+### Chapéu de feltro e balanço
+O chapéu (`chapeu()` em `arte/gnomo/modelar.py`) não é mais um cone perfeito: tem calombos largos e suaves, um amassado leve de lado, aba levemente ondulada e enrolada para fora, e a ponta pende um pouco para o lado e para trás. Na altura da cabeça as deformações só empurram para fora, para a cabeça não atravessar.
+O balanço ficou mais solto (`main.gd`): `BARBA_RIGIDEZ` 4.5, `CHAPEU_RIGIDEZ` 1.2, menos arrasto nas duas molas, e a ponta do chapéu leva vento também correndo no chão. A parte vertical do vento no pulo é reduzida e limitada para a ponta não dobrar inteira.
+

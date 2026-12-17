@@ -274,6 +274,29 @@ func _init() -> void:
 					print("salto %s t=%.2f anim=%s chão=%s y=%.2f" % [modo, k * dt, main.cur_anim, main.P.ground, main.P.y])
 			Input.action_release("move_forward"); Input.action_release("run")
 			for k in 30: main.step(dt); ap.advance(dt)
+	elif sc == "balanco":
+		# corre, vira, para e pula, filmado de lado em passos fixos, para ver a barba e a ponta do chapéu
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		main.pronto = false
+		var ap: AnimationPlayer = main.ap
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 40; cam.current = true
+		var dt := 1.0 / 30.0
+		var n := 0
+		for k in 96:
+			Input.action_release("move_forward"); Input.action_release("move_left"); Input.action_release("run")
+			if k < 54: Input.action_press("move_forward"); Input.action_press("run")
+			if k >= 30 and k < 44: Input.action_press("move_left")
+			if k == 66: main.jump_q = true
+			main.step(dt); ap.advance(dt)
+			var ht: Transform3D = main.hero.global_transform
+			cam.global_position = ht.origin + Vector3(3.6, 1.1, 2.0)
+			cam.look_at(ht.origin + Vector3(0, 0.85, 0))
+			await process_frame
+			if k % 4 == 0 and k >= 8:
+				await process_frame
+				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/bal_%02d.png" % n); n += 1
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")

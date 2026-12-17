@@ -28,12 +28,12 @@ var mole_i := Vector2.ZERO; var mole_iv := Vector2.ZERO   # inclinação e sua v
 var vel_ant := Vector3.ZERO
 const PASSO_NO_AR := 0.8   # tamanho do passo das pernas no ar (1 = igual à caminhada)
 var chapeu: SpringBoneSimulator3D
-const CHAPEU_RIGIDEZ := 2.0
-const CHAPEU_VENTO := 0.35   # força do vento no chapéu durante o pulo
+const CHAPEU_RIGIDEZ := 1.2
+const CHAPEU_VENTO := 0.5   # força do vento no chapéu durante o pulo
 var pos_ant := Vector3.ZERO
 var vento_chapeu := Vector3.ZERO
-const BARBA_RIGIDEZ := 10.0
-const BARBA_ANIM := 0.3   # quanto do balanço da barba que vem das animações fica (0 a 1)
+const BARBA_RIGIDEZ := 4.5
+const BARBA_ANIM := 0.45   # quanto do balanço da barba que vem das animações fica (0 a 1)
 var copas: Array = []    # [centro da copa, meia-medida, altura do chão] de cada árvore (folhas caindo)
 var folhas_caindo: Array = []
 var folhas_t := 0.0
@@ -521,7 +521,7 @@ func montar_barba(sk: Skeleton3D) -> void:
 	barba.set_end_bone_length(0, 0.15)
 	barba.set_radius(0, 0.045)
 	barba.set_stiffness(0, BARBA_RIGIDEZ)
-	barba.set_drag(0, 0.9)
+	barba.set_drag(0, 0.55)
 	barba.set_gravity(0, 0.3)
 	barba.set_gravity_direction(0, Vector3.DOWN)
 	# a barba não entra na barriga
@@ -542,7 +542,7 @@ func montar_barba(sk: Skeleton3D) -> void:
 	chapeu.set_end_bone_length(0, 0.32)
 	chapeu.set_radius(0, 0.05)
 	chapeu.set_stiffness(0, CHAPEU_RIGIDEZ)
-	chapeu.set_drag(0, 0.45)
+	chapeu.set_drag(0, 0.28)
 	chapeu.set_gravity(0, 0.0)
 
 func montar_ui() -> void:
@@ -682,7 +682,10 @@ func step(dt: float) -> void:
 	mole_i += mole_iv * dt
 	mole_i = mole_i.limit_length(0.45)
 	corpo_mole.estica = mole_e; corpo_mole.inclina = mole_i
-	var vento := Vector3.ZERO if P.ground else -vel * CHAPEU_VENTO
+	# no ar o vento empurra forte a ponta do chapéu; correndo no chão, um pouco (ela vai para trás)
+	# (a subida/descida do pulo empurra bem menos que o movimento para os lados, senão a ponta dobra inteira)
+	var vento := -Vector3(vel.x, vel.y * 0.3, vel.z) * CHAPEU_VENTO * (1.0 if not P.ground else 0.3)
+	vento = vento.limit_length(2.6)
 	vento_chapeu = vento_chapeu.lerp(vento, minf(1.0, dt * 10.0))
 	chapeu.external_force = vento_chapeu
 	if P.ground and prep_t <= 0.0 and land_t <= 0:
