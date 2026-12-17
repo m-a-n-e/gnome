@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bqf2o3rntp0i5"
-path="res://.godot/imported/gnomo.glb-ee49eb3d089d5e0ffdab25ac00447089.scn"
+uid="uid://c7d0edy6c8oxx"
+path="res://.godot/imported/gnomo_feltro.glb-b465169b13cd264441e3f22ff7881866.scn"
 
 [deps]
 
-source_file="res://assets/gnome/gnomo.glb"
-dest_files=["res://.godot/imported/gnomo.glb-ee49eb3d089d5e0ffdab25ac00447089.scn"]
+source_file="res://assets/gnome/gnomo_feltro.glb"
+dest_files=["res://.godot/imported/gnomo_feltro.glb-b465169b13cd264441e3f22ff7881866.scn"]
 
 [params]
 

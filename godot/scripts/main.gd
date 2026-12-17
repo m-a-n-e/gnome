@@ -22,11 +22,7 @@ var corpo_mole: CorpoMole
 var mole_e := 0.0; var mole_ev := 0.0          # estica/achata e sua velocidade
 var mole_i := Vector2.ZERO; var mole_iv := Vector2.ZERO   # inclinação e sua velocidade
 var vel_ant := Vector3.ZERO
-const PASSO_NO_AR := 0.6   # tamanho do passo das pernas no ar (1 = igual à caminhada)
-const BOTA_TAM := Vector3(0.12, 0.07, 0.17)   # meia-largura, meia-altura, meio-comprimento
-const BOTA_POS := Vector3(0.0, 0.0, 0.06)
-const MAO_POS := Vector3(0.11, -0.43, -0.005)   # do osso da mão até o meio da palma (lado esquerdo; o direito é espelhado)
-const MAO_TAM := Vector3(0.076, 0.09, 0.066)
+const PASSO_NO_AR := 0.8   # tamanho do passo das pernas no ar (1 = igual à caminhada)
 var chapeu: SpringBoneSimulator3D
 const CHAPEU_RIGIDEZ := 2.0
 const CHAPEU_VENTO := 0.35   # força do vento no chapéu durante o pulo
@@ -394,7 +390,8 @@ func fotografar(md: Dictionary) -> Dictionary:
 
 func montar_gnomo() -> void:
 	hero = Node3D.new(); hero.name = "Gnomo"; add_child(hero)
-	var gn: Node3D = (load("res://assets/gnome/gnomo.glb") as PackedScene).instantiate()
+	# gnomo de feltro modelado no Blender (arte/gnomo): cada peça de roupa é uma malha separada
+	var gn: Node3D = (load("res://assets/gnome/gnomo_feltro.glb") as PackedScene).instantiate()
 	hero.add_child(gn)
 	ap = gn.find_child("AnimationPlayer", true, false)
 	for n in ["Idle", "Walk"]:
@@ -404,8 +401,13 @@ func montar_gnomo() -> void:
 	var sk0: Skeleton3D = gn.find_child("Skeleton3D", true, false)
 	for t in range(noar.get_track_count() - 1, -1, -1):
 		var pth := str(noar.track_get_path(t)); var tp := noar.track_get_type(t)
-		if (pth.ends_with(":root") or pth.ends_with(":nose")) and tp == Animation.TYPE_POSITION_3D: noar.remove_track(t)
-		elif pth.ends_with(":body") and tp == Animation.TYPE_SCALE_3D: noar.remove_track(t)
+		# (as trilhas ficam, mas paradas no valor de repouso: sem trilha, o osso ficaria onde a
+		# animação anterior o deixou)
+		if (pth.ends_with(":root") or pth.ends_with(":nose")) and tp == Animation.TYPE_POSITION_3D:
+			var rp0: Vector3 = sk0.get_bone_rest(sk0.find_bone(pth.get_slice(":", 1))).origin
+			for k in noar.track_get_key_count(t): noar.track_set_key_value(t, k, rp0)
+		elif pth.ends_with(":body") and tp == Animation.TYPE_SCALE_3D:
+			for k in noar.track_get_key_count(t): noar.track_set_key_value(t, k, Vector3.ONE)
 		elif pth.contains(":foot.") and tp == Animation.TYPE_ROTATION_3D:
 			var rr: Quaternion = sk0.get_bone_rest(sk0.find_bone(pth.get_slice(":", 1))).basis.get_rotation_quaternion()
 			for k in noar.track_get_key_count(t):
@@ -421,44 +423,15 @@ func montar_gnomo() -> void:
 	for t in range(jump.get_track_count() - 1, -1, -1):
 		if str(jump.track_get_path(t)).ends_with(":root") and jump.track_get_type(t) == Animation.TYPE_POSITION_3D:
 			jump.remove_track(t)
-	# corpo e barba usam cores chapadas gravadas nos vértices (sem textura: nada de pontinhos ao longe)
-	var cores := StandardMaterial3D.new()
-	cores.vertex_color_use_as_albedo = true
-	cores.roughness = 0.8; cores.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# materiais de feltro, lã, pele, couro e lona (no lugar dos materiais de nós do Blender)
+	var mats := materiais_gnomo()
 	for m in gn.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		mi.set_surface_override_material(0, cores)
-	# botas: os pés do modelo eram só o fundo do corpo (ao andar viravam uma lâmina fina);
-	# o corpo agora fica parado e cada osso de pé leva uma bota arredondada de verdade
-	var sk_b: Skeleton3D = gn.find_child("Skeleton3D", true, false)
-	var bota_mat := StandardMaterial3D.new()
-	bota_mat.albedo_color = Color(0.035, 0.035, 0.04); bota_mat.roughness = 0.55
-	var bota_mesh := SphereMesh.new(); bota_mesh.radius = 1.0; bota_mesh.height = 2.0
-	bota_mesh.radial_segments = 24; bota_mesh.rings = 12
-	for n in ["foot.L", "foot.R"]:
-		var ba := BoneAttachment3D.new(); ba.bone_name = n; sk_b.add_child(ba)
-		var bota := MeshInstance3D.new(); bota.name = "Bota_" + n
-		bota.mesh = bota_mesh; bota.material_override = bota_mat
-		bota.scale = BOTA_TAM; bota.position = BOTA_POS
-		ba.add_child(bota)
-	# mãos: luvinhas cor de pele (palma redonda + polegar para a frente) saindo da ponta das mangas,
-	# presas aos ossos das mãos (acompanham o balanço dos braços)
-	var pele_mat := StandardMaterial3D.new()
-	pele_mat.albedo_color = Color8(242, 196, 168); pele_mat.roughness = 0.75
-	var esfera := SphereMesh.new(); esfera.radius = 1.0; esfera.height = 2.0
-	esfera.radial_segments = 20; esfera.rings = 10
-	for e in [["hand.L", 1.0], ["hand.R", -1.0]]:
-		var ba := BoneAttachment3D.new(); ba.bone_name = e[0]; sk_b.add_child(ba)
-		var mao := Node3D.new(); mao.name = "Mao_" + e[0]
-		mao.position = Vector3(MAO_POS.x * e[1], MAO_POS.y, MAO_POS.z)
-		ba.add_child(mao)
-		var palma := MeshInstance3D.new(); palma.mesh = esfera; palma.material_override = pele_mat
-		palma.scale = MAO_TAM; mao.add_child(palma)
-		var dedao := MeshInstance3D.new(); dedao.mesh = esfera; dedao.material_override = pele_mat
-		dedao.scale = MAO_TAM * Vector3(0.42, 0.55, 0.45)
-		dedao.position = Vector3(-0.035 * e[1], 0.025, 0.055); dedao.rotation = Vector3(0.5, 0.0, 0.35 * e[1])
-		mao.add_child(dedao)
+		for i in mi.mesh.get_surface_count():
+			var orig := mi.mesh.surface_get_material(i)
+			if orig and mats.has(orig.resource_name): mi.set_surface_override_material(i, mats[orig.resource_name])
+		if mi.name.begins_with("Corpo"): mi.visible = false   # corpo-base fica embaixo das roupas
 	corpo_mole = CorpoMole.new(); corpo_mole.name = "CorpoMole"
 	gn.find_child("Skeleton3D", true, false).add_child(corpo_mole)
 	pose_salto = PoseSalto.new(); pose_salto.name = "PoseSalto"
@@ -478,6 +451,55 @@ func montar_gnomo() -> void:
 				elif an.track_get_type(t) == Animation.TYPE_POSITION_3D:
 					an.track_set_key_value(t, k, rest.origin.lerp(v, BARBA_ANIM))
 	play("Idle")
+
+const GNOMO_CORES := {
+	"Feltro_Vermelho": ["feltro", Color8(196, 28, 30)], "Feltro_Marrom": ["feltro", Color8(104, 70, 46)],
+	"Feltro_Creme": ["feltro", Color8(200, 184, 152)], "La_Barba": ["la", Color8(222, 218, 212)],
+	"Pele": ["pele", Color8(240, 190, 166)], "Pele_Nariz": ["pele", Color8(236, 150, 138)], "Olho": ["olho", Color8(6, 6, 8)],
+	"Couro_Bota": ["couro", Color8(98, 58, 36)], "Couro_Escuro": ["couro", Color8(70, 44, 30)], "Sola": ["couro", Color8(48, 34, 26)],
+	"Lona": ["lona", Color8(178, 160, 122)], "Couro_Alca": ["couro", Color8(112, 74, 46)],
+}
+
+func materiais_gnomo() -> Dictionary:
+	# relevo de fibras (ruído virado em mapa normal), projetado nos 3 eixos do próprio objeto
+	var fibra := func(freq: float, forca: float) -> NoiseTexture2D:
+		var nz := FastNoiseLite.new(); nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		nz.frequency = freq; nz.fractal_octaves = 4
+		var tx := NoiseTexture2D.new(); tx.noise = nz; tx.seamless = true; tx.as_normal_map = true
+		tx.bump_strength = forca; tx.width = 256; tx.height = 256
+		return tx
+	var t_feltro: NoiseTexture2D = fibra.call(0.09, 6.0)
+	var t_fino: NoiseTexture2D = fibra.call(0.05, 3.0)
+	var out := {}
+	for nome in GNOMO_CORES:
+		var tipo: String = GNOMO_CORES[nome][0]; var cor: Color = GNOMO_CORES[nome][1]
+		var m := StandardMaterial3D.new(); m.resource_name = nome
+		m.albedo_color = cor
+		match tipo:
+			"feltro":
+				m.roughness = 1.0; m.rim_enabled = true; m.rim = 0.22; m.rim_tint = 0.6
+				m.normal_enabled = true; m.normal_texture = t_feltro; m.normal_scale = 0.55
+				m.uv1_triplanar = true; m.uv1_scale = Vector3(5, 5, 5); m.uv1_triplanar_sharpness = 4.0
+			"la":
+				m.roughness = 0.9; m.rim_enabled = true; m.rim = 0.3; m.rim_tint = 0.4
+				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.9
+				m.uv1_triplanar = true; m.uv1_scale = Vector3(26, 3, 26); m.uv1_triplanar_sharpness = 2.0
+			"pele":
+				m.roughness = 0.5
+				m.clearcoat_enabled = true; m.clearcoat = 0.12; m.clearcoat_roughness = 0.3
+			"olho":
+				m.roughness = 0.05; m.clearcoat_enabled = true; m.clearcoat = 1.0; m.clearcoat_roughness = 0.02
+				m.metallic_specular = 0.9
+			"couro":
+				m.roughness = 0.5; m.clearcoat_enabled = true; m.clearcoat = 0.15
+				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.25
+				m.uv1_triplanar = true; m.uv1_scale = Vector3(9, 9, 9)
+			"lona":
+				m.roughness = 0.92
+				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.35
+				m.uv1_triplanar = true; m.uv1_scale = Vector3(14, 14, 14)
+		out[nome] = m
+	return out
 
 func montar_barba(sk: Skeleton3D) -> void:
 	# a barba é uma malha separada presa a uma corrente de 3 ossos (beard.1 → beard.3);

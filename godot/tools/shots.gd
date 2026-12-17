@@ -217,6 +217,37 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "boneco":
+		# o gnomo sozinho (sem grama), girando a câmera em volta, em várias poses paradas
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		var arv = main.find_child("Floresta", true, false)
+		if arv: arv.visible = false
+		var fol = main.find_child("FolhasCaindo", true, false)
+		if fol: fol.visible = false
+		main.pos_mat.set_shader_parameter("desfoque_max", 0.0)
+		main.env.background_mode = Environment.BG_COLOR; main.env.background_color = Color(0.62, 0.72, 0.8)   # céu simples: bem mais rápido
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		main.pronto = false   # para o jogo: a pose é controlada aqui
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 32; cam.current = true
+		var ap: AnimationPlayer = main.ap
+		var poses := OS.get_cmdline_user_args().slice(1)
+		if poses.is_empty(): poses = ["Idle:0.0", "Walk:0.0", "Walk:0.18", "Walk:0.37", "NoAr:0.18", "Jump:0.5"]
+		var ht: Transform3D = main.hero.global_transform
+		for ps in poses:
+			var nm: String = ps.get_slice(":", 0); var t := float(ps.get_slice(":", 1))
+			ap.play(nm, 0.0); ap.seek(t, true); ap.pause()
+			if nm == "NoAr": main.pose_salto.peso = 1.0
+			else: main.pose_salto.peso = 0.0
+			var j := 0
+			var perto := OS.has_environment("PERTO")
+			for a in [0, 45, 90, 135, 180, 225, 270, 315]:
+				for alt in ([0.08, 0.5] if perto else [0.35, 1.4]):
+					var r := deg_to_rad(float(a))
+					var dd := 1.7 if perto else 3.0
+					cam.global_position = ht * Vector3(sin(r) * dd, alt, cos(r) * dd)
+					cam.look_at(ht * Vector3(0, 0.25 if perto else 0.75, 0))
+					for k in 3: await process_frame
+					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/b_%s_%s_%02d.png" % [nm, ps.get_slice(":", 1), j]); j += 1
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
