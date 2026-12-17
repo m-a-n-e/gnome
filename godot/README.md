@@ -90,3 +90,6 @@ Casinha de reboco e enxaimel com telhado íngreme de telhas de madeira e musgo, 
 - **No jogo** (`montar_casa()`/`casa_atualiza()` em `main.gd`): a porta abre quando o gnomo chega perto e fecha quando ele sai; fumaça na chaminé; a lareira tremula e fica mais forte à noite; a casa, os degraus, o lenheiro e o barril seguram o gnomo e a câmera (`caixas`); árvores, cogumelos e grama não nascem no terreno dela.
 - As texturas do paredão, da casa e dos cogumelos entram no pacote como WebP (`compress/mode=1` nos `.import`) para o `.pck` ficar abaixo de 25 MB.
 
+### Troncos de madeira
+Os troncos das árvores usam as madeiras da casa: **metade** com a madeira dos pilares (`assets/casa/viga_*`) e **metade** com a variação avermelhada (`assets/casa/madeira2_*`, mesma receita em `arte/casa/gerar_texturas_casa.py`, outra cor), sorteado pela posição de cada árvore (`shaders/arvore_vento.gdshaderinc`, `usa_madeira`). O veio corre ao longo do tronco; a escala (1 ladrilho = 2 m) é medida de cada modelo em `metros_por_uv()` (`main.gd`). A lenha do lenheiro também é da variação.
+

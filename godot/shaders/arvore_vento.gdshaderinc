@@ -17,6 +17,16 @@ uniform vec4 verde_base : source_color = vec4(0.165, 0.455, 0.275, 1.0);
 uniform vec4 verde_meio : source_color = vec4(0.345, 0.722, 0.361, 1.0);
 uniform vec4 verde_ponta : source_color = vec4(0.651, 0.882, 0.518, 1.0);
 varying float v_peso;
+// troncos de madeira (as mesmas texturas da casa): metade das árvores com a madeira dos pilares e
+// metade com a variação avermelhada, sorteado pela posição de cada árvore
+uniform bool usa_madeira = false;
+uniform sampler2D mad_a_cor : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mad_a_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mad_b_cor : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D mad_b_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec2 mad_esc = vec2(0.64, 0.12);   // (ao longo do tronco, em volta): ladrilhos por unidade de UV
+uniform float mad_brilho = 1.0;
+varying flat float v_qual;
 void vertex() {
 	float h = clamp(VERTEX.y / altura, 0.0, 1.0);
 	float r = clamp(length(VERTEX.xz) / (altura * 0.35), 0.0, 1.0);
@@ -24,6 +34,7 @@ void vertex() {
 	v_peso = peso;
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float esc = length(MODEL_MATRIX[0].xyz);
+	v_qual = step(0.5, fract(sin(dot(floor(MODEL_MATRIX[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453));
 	// árvores grandes balançam mais em metros (a conta do tutorial é para árvores pequenas)
 	vec3 off = (balancar(wp, peso, TIME) - wp) * (0.6 + altura * 0.09);
 #ifdef FOLHAS
@@ -43,6 +54,8 @@ void fragment() {
 		if (perto > 0.0 && perto >= fract(magic.z * fract(dot(FRAGCOORD.xy + 0.5, magic.xy)))) discard;
 	}
 	vec4 t = texture(tex, UV);
+	// madeira: o veio da textura corre ao longo do tronco (UV.y), por isso u e v trocam
+	vec2 tu = vec2(UV.y * mad_esc.x, UV.x * mad_esc.y);
 #ifdef FOLHAS
 	// claro/escuro vem da textura e da cor do pacote; o tom é o da grama; topo da copa mais claro
 	float l = dot(t.rgb, vec3(0.3, 0.59, 0.11)) * (0.6 + 2.2 * dot(COLOR.rgb, vec3(0.3, 0.59, 0.11)));
@@ -50,7 +63,14 @@ void fragment() {
 	c = mix(c, verde_ponta.rgb, smoothstep(0.55, 1.0, l) * 0.45 + v_peso * 0.12);
 	ALBEDO = c;
 #else
-	ALBEDO = t.rgb * COLOR.rgb * brilho;
+	if (usa_madeira) {
+		vec3 m = v_qual < 0.5 ? texture(mad_a_cor, tu).rgb : texture(mad_b_cor, tu).rgb;
+		// cada espécie continua um pouco mais clara ou escura (cor do pacote), sem mudar o tom
+		float l = dot(COLOR.rgb, vec3(0.3, 0.59, 0.11));
+		ALBEDO = m * mix(1.0, clamp(l / 0.45, 0.8, 1.25), 0.35) * mad_brilho;
+	} else {
+		ALBEDO = t.rgb * COLOR.rgb * brilho;
+	}
 #endif
 #ifdef FOLHAS
 	ALPHA = t.a;
@@ -58,7 +78,10 @@ void fragment() {
 	// (sem ALPHA_ANTIALIASING_EDGE: o alpha-to-coverage deixava valores inválidos na tela e o pós-processamento os espalhava)
 	BACKLIGHT = ALBEDO * 0.2;
 #else
-	if (tem_normal) NORMAL_MAP = texture(tex_normal, UV).rgb;
+	if (usa_madeira) {
+		vec3 n = v_qual < 0.5 ? texture(mad_a_normal, tu).rgb : texture(mad_b_normal, tu).rgb;
+		NORMAL_MAP = vec3(n.g, n.r, n.b);   // eixos trocados junto com a UV
+	} else if (tem_normal) NORMAL_MAP = texture(tex_normal, UV).rgb;
 #endif
 	ROUGHNESS = 0.95;
 }

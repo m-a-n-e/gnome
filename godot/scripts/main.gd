@@ -289,12 +289,16 @@ func montar_casa() -> void:
 		"Musgo": novo.call(4, "", Vector2.ONE, Color(1, 1, 1), 0.0),
 		"Fogo": novo.call(5, "", Vector2.ONE, Color(1, 1, 1), 0.0),
 	}
+	# lenha: a madeira da variação (avermelhada) na lateral, veio ao longo da tora; anéis puxando para o mesmo tom
+	var lenha_mat: ShaderMaterial = novo.call(1, "aneis", Vector2(1, 1), Color(0.88, 0.72, 0.64), 0.0, {"tex_cor2": T.call("madeira2_cor"),
+		"tex_normal2": T.call("madeira2_normal"), "uv_esc2": Vector2(0.5, 0.5), "tom2": Vector3(1, 1, 1), "gira2": true})
 	var vidro := ShaderMaterial.new(); vidro.shader = load("res://shaders/vidro.gdshader")
 	for mi in casa.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
 			var nome := mesh.surface_get_material(i).resource_name if mesh.surface_get_material(i) else ""
 			if nome == "Vidro": mi.set_surface_override_material(i, vidro)
+			elif mi.name == "Lenha" and nome == "Aneis": mi.set_surface_override_material(i, lenha_mat)
 			elif mats.has(nome): mi.set_surface_override_material(i, mats[nome])
 		if mi.name.begins_with("Vidro") or mi.name == "Fogo":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # a luz passa pelo vidro
@@ -549,6 +553,20 @@ const ARVORES := [
 const LONGE := 75.0   # a partir daqui cada árvore vira um "cartão" (impostor) bem mais leve
 const LONGE_FAIXA := 12.0   # a troca acontece aos poucos (pontilhado) entre LONGE-FAIXA e LONGE+FAIXA
 
+func metros_por_uv(mesh: Mesh, sup: int) -> Vector2:
+	# média de quantos metros a UV anda por unidade, em u (em volta do tronco) e em v (ao longo dele)
+	var arr := mesh.surface_get_arrays(sup)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var du := 0.0; var dv := 0.0; var n := 0
+	for t in range(0, mini(idx.size(), 9000), 3):
+		var e1 := v[idx[t + 1]] - v[idx[t]]; var e2 := v[idx[t + 2]] - v[idx[t]]
+		var d1 := uv[idx[t + 1]] - uv[idx[t]]; var d2 := uv[idx[t + 2]] - uv[idx[t]]
+		var det := d1.x * d2.y - d2.x * d1.y
+		if absf(det) < 1e-8: continue
+		du += ((e1 * d2.y - e2 * d1.y) / det).length(); dv += ((e2 * d1.x - e1 * d2.x) / det).length(); n += 1
+	return Vector2(du, dv) / maxf(n, 1)
+
 func modelo_arvore(nome: String, mats: Dictionary) -> Dictionary:
 	# malhas tiradas do pacote por tools/extrair_arvores.gd (texturas comprimidas, casca virada do lado certo)
 	var mesh: Mesh = load("res://assets/arvores/%s.res" % nome)
@@ -567,6 +585,13 @@ func modelo_arvore(nome: String, mats: Dictionary) -> Dictionary:
 			m.set_shader_parameter("altura", alt)
 			m.set_shader_parameter("corte", orig.alpha_scissor_threshold)
 			m.set_shader_parameter("lod_min", LONGE - LONGE_FAIXA); m.set_shader_parameter("lod_max", LONGE + LONGE_FAIXA)
+			if not folha:
+				# tronco de madeira (texturas da casa, 1 ladrilho = 2 m): mede quantos metros vale cada unidade de UV
+				var mpu := metros_por_uv(mesh, i)
+				m.set_shader_parameter("usa_madeira", true)
+				m.set_shader_parameter("mad_a_cor", load("res://assets/casa/viga_cor.jpg")); m.set_shader_parameter("mad_a_normal", load("res://assets/casa/viga_normal.jpg"))
+				m.set_shader_parameter("mad_b_cor", load("res://assets/casa/madeira2_cor.jpg")); m.set_shader_parameter("mad_b_normal", load("res://assets/casa/madeira2_normal.jpg"))
+				m.set_shader_parameter("mad_esc", Vector2(mpu.y / 2.0, mpu.x / 2.0))
 			mats[chave] = m
 		lista.append(mats[chave])
 	return {mesh = mesh, mats = lista, alt = alt}

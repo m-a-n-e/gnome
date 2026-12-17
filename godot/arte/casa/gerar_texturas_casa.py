@@ -57,15 +57,19 @@ def nos(semente, n, Xg=None, Yg=None):
     return out
 
 # ---------------- viga: madeira lavrada, veio ao longo de u (1 ladrilho = 2 m) ----------------
-anel, fino = veio(1, 26, 18)
-no = nos(2, 9)
-racha = np.clip(1 - np.abs(ruido(3, 3, 3, (0.12, 1))) * 45, 0, 1) * (ruido(2, 4, 2, (0.3, 1)) > 0.15)   # rachaduras ao longo do veio
-h = 0.25 * anel + 0.15 * fino - 0.9 * racha - 0.3 * no + 0.35 * ruido(4, 5, 4, (0.4, 1))
-base = mistura(C(0.36, 0.26, 0.17), C(0.47, 0.36, 0.25), 0.5 + 0.5 * ruido(2, 6, 3, (0.3, 1)))
-cor = base * (1 + 0.12 * anel + 0.08 * fino)[..., None]
-cor = mistura(cor, C(0.17, 0.11, 0.07), np.clip(0.75 * no + 0.85 * racha, 0, 1))
-cor = mistura(cor, C(0.50, 0.47, 0.42), np.clip(ruido(3, 7, 3) * 1.6 - 0.2, 0, 1) * 0.35)   # partes acinzentadas pelo tempo
-salvar("viga", cor, borrar(h, 0.8), 5.0)
+# a mesma receita faz a variação "madeira2" (outra cor), usada em metade das árvores e na lenha
+def madeira_lavrada(nome, semente, escuro, claro, nos_cor, cinza, forca_cinza):
+    anel, fino = veio(semente, 26, 18)
+    no = nos(semente + 1, 9)
+    racha = np.clip(1 - np.abs(ruido(3, semente + 2, 3, (0.12, 1))) * 45, 0, 1) * (ruido(2, semente + 3, 2, (0.3, 1)) > 0.15)   # rachaduras ao longo do veio
+    h = 0.25 * anel + 0.15 * fino - 0.9 * racha - 0.3 * no + 0.35 * ruido(4, semente + 4, 4, (0.4, 1))
+    base = mistura(C(*escuro), C(*claro), 0.5 + 0.5 * ruido(2, semente + 5, 3, (0.3, 1)))
+    cor = base * (1 + 0.12 * anel + 0.08 * fino)[..., None]
+    cor = mistura(cor, C(*nos_cor), np.clip(0.75 * no + 0.85 * racha, 0, 1))
+    cor = mistura(cor, C(*cinza), np.clip(ruido(3, semente + 6, 3) * 1.6 - 0.2, 0, 1) * forca_cinza)   # partes acinzentadas pelo tempo
+    salvar(nome, cor, borrar(h, 0.8), 5.0)
+madeira_lavrada("viga", 1, (0.36, 0.26, 0.17), (0.47, 0.36, 0.25), (0.17, 0.11, 0.07), (0.50, 0.47, 0.42), 0.35)
+madeira_lavrada("madeira2", 51, (0.26, 0.14, 0.09), (0.40, 0.23, 0.15), (0.12, 0.06, 0.04), (0.43, 0.36, 0.33), 0.25)
 
 # ---------------- tábuas: nogueira/faia acinzentada, tábuas ao longo de u, juntas em v ----------------
 nt = 11

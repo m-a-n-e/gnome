@@ -247,6 +247,25 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "troncos":
+		# troncos de perto (metade com cada madeira) e a lenha ao lado da casa
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 55; cam.current = true
+		main.pronto = false
+		main.P.x = 0; main.P.z = 0
+		var j := 0
+		for k in [2, 5, 9, 14, 20, 27]:
+			var tr: Array = main.troncos[k]
+			var c: Vector2 = tr[0]
+			var y := Terreno.h(c.x, c.y)
+			var d := (Vector2(0, 0) - c).normalized()
+			cam.global_position = Vector3(c.x + d.x * 3.2 + d.y * 1.0, y + 1.6, c.y + d.y * 3.2 - d.x * 1.0)
+			cam.look_at(Vector3(c.x, y + 2.2, c.y))
+			for q in 4: await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/tronco_%d.png" % j); j += 1
+		var ct: Transform3D = main.casa.global_transform
+		cam.global_position = ct * Vector3(5.2, 1.6, 0.8); cam.look_at(ct * Vector3(2.6, 0.6, -1.15))
+		for q in 4: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/lenha.png")
 	elif sc == "casa":
 		# a casa de vários lados (de dia), à noite, e o gnomo chegando na porta (ela abre)
 		var ct: Transform3D = main.casa.global_transform

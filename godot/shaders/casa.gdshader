@@ -15,6 +15,7 @@ uniform sampler2D tex_cor2 : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D tex_normal2 : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec2 uv_esc = vec2(0.5, 0.5);
 uniform vec2 uv_esc2 = vec2(1.0, 1.0);
+uniform bool gira2 = false;      // modo 1: veio da textura 2 ao longo de v (toras)
 uniform vec3 tom : source_color = vec3(1.0);
 uniform vec3 tom2 : source_color = vec3(1.0);
 uniform float musgo = 0.0;          // quanto musgo cresce nas partes viradas para cima
@@ -56,7 +57,11 @@ void fragment() {
 		escurece = COLOR.r;
 	} else if (modo == 1) {
 		if (COLOR.r > 0.5) { alb = texture(tex_cor, UV).rgb * tom; nm = texture(tex_normal, UV).rgb; }
-		else { alb = texture(tex_cor2, UV * uv_esc2).rgb * tom2; nm = texture(tex_normal2, UV * uv_esc2).rgb; }
+		else {
+			vec2 u2 = (gira2 ? UV.yx : UV) * uv_esc2;
+			alb = texture(tex_cor2, u2).rgb * tom2; nm = texture(tex_normal2, u2).rgb;
+			if (gira2) nm = vec3(nm.g, nm.r, nm.b);
+		}
 	} else if (modo == 2) {
 		alb = COLOR.rgb;
 		BACKLIGHT = COLOR.rgb * 0.35;
