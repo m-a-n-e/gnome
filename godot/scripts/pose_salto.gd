@@ -4,8 +4,8 @@ extends SkeletonModifier3D
 # e este modificador abre um pouco braços e pernas para os lados. `peso` vai de 0 a 1.
 
 var peso := 0.0
-const MAO := Vector3(0.07, 0.05, 0.0)   # para fora e para cima (x é espelhado do lado direito)
-const PE := Vector3(0.06, 0.02, 0.0)
+const MAO := Vector3(0.035, 0.04, 0.0)   # para fora e para cima (x é espelhado do lado direito)
+const PE := Vector3(0.0, 0.0, 0.0)     # pés não abrem: a pele deles é misturada com a do corpo e esticaria
 
 func _process_modification() -> void:
 	if peso <= 0.001: return

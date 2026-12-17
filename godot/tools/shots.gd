@@ -121,17 +121,17 @@ func _init() -> void:
 		if OS.get_cmdline_user_args().size() > 1:
 			# pulo correndo visto de lado
 			for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
-			Input.action_press("move_forward"); Input.action_press("run")
+			Input.action_press("move_forward"); Input.action_press("move_right")
 			for k in 40: await process_frame
 			main.jump_q = true
 			for j in 6:
 				for k in 2: await process_frame
 				print("salto ", j, " no chão ", main.P.ground, " peso ", main.pose_salto.peso)
 				var ht2: Transform3D = main.hero.global_transform
-				cam.global_position = ht2.origin + ht2.basis * Vector3(2.2, 0.8, 2.2); cam.look_at(ht2.origin + Vector3(0, 0.8, 0)); cam.current = true
+				cam.global_position = ht2.origin + ht2.basis * Vector3(-2.4, 0.5, -1.2); cam.look_at(ht2.origin + Vector3(0, 0.8, 0)); cam.current = true
 				await process_frame
 				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/salto_%d.png" % j)
-			Input.action_release("move_forward"); Input.action_release("run")
+			Input.action_release("move_forward"); Input.action_release("move_right")
 			quit(); return
 		var seq := [["move_forward", 0.6], ["move_forward", 0.6], ["", 0.25], ["", 0.25], ["", 0.6], ["move_left", 0.3], ["move_left", 0.3], ["", 0.4]]
 		var i := 0

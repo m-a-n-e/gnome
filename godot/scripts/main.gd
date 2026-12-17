@@ -17,6 +17,7 @@ var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
 var pose_salto: PoseSalto
+const PASSO_NO_AR := 0.25   # tamanho do passo das pernas no ar (1 = igual à caminhada)
 var chapeu: SpringBoneSimulator3D
 const CHAPEU_RIGIDEZ := 2.0
 const CHAPEU_VENTO := 0.35   # força do vento no chapéu durante o pulo
@@ -302,10 +303,21 @@ func montar_gnomo() -> void:
 		ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	# "NoAr": a caminhada sem os pulinhos (sem subir o corpo e sem esticar/achatar), para o pulo em movimento
 	var noar: Animation = ap.get_animation("Walk").duplicate(true)
+	var sk0: Skeleton3D = gn.find_child("Skeleton3D", true, false)
 	for t in range(noar.get_track_count() - 1, -1, -1):
 		var pth := str(noar.track_get_path(t)); var tp := noar.track_get_type(t)
 		if (pth.ends_with(":root") or pth.ends_with(":nose")) and tp == Animation.TYPE_POSITION_3D: noar.remove_track(t)
 		elif pth.ends_with(":body") and tp == Animation.TYPE_SCALE_3D: noar.remove_track(t)
+		elif pth.contains(":foot.") and tp == Animation.TYPE_ROTATION_3D:
+			var rr: Quaternion = sk0.get_bone_rest(sk0.find_bone(pth.get_slice(":", 1))).basis.get_rotation_quaternion()
+			for k in noar.track_get_key_count(t):
+				noar.track_set_key_value(t, k, rr.slerp(noar.track_get_key_value(t, k), PASSO_NO_AR))
+		elif pth.contains(":foot.") and tp == Animation.TYPE_POSITION_3D:
+			# no ar os passos ficam mais curtos: os pés têm a pele misturada com a do corpo
+			# e, esticados até o fim do passo, viravam uma lâmina fina
+			var rp: Vector3 = sk0.get_bone_rest(sk0.find_bone(pth.get_slice(":", 1))).origin
+			for k in noar.track_get_key_count(t):
+				noar.track_set_key_value(t, k, rp.lerp(noar.track_get_key_value(t, k), PASSO_NO_AR))
 	ap.get_animation_library("").add_animation("NoAr", noar)
 	var jump: Animation = ap.get_animation("Jump")
 	for t in range(jump.get_track_count() - 1, -1, -1):
