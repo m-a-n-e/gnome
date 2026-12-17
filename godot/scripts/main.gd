@@ -25,6 +25,8 @@ var vel_ant := Vector3.ZERO
 const PASSO_NO_AR := 0.6   # tamanho do passo das pernas no ar (1 = igual à caminhada)
 const BOTA_TAM := Vector3(0.12, 0.07, 0.17)   # meia-largura, meia-altura, meio-comprimento
 const BOTA_POS := Vector3(0.0, 0.0, 0.06)
+const MAO_POS := Vector3(0.11, -0.43, -0.005)   # do osso da mão até o meio da palma (lado esquerdo; o direito é espelhado)
+const MAO_TAM := Vector3(0.076, 0.09, 0.066)
 var chapeu: SpringBoneSimulator3D
 const CHAPEU_RIGIDEZ := 2.0
 const CHAPEU_VENTO := 0.35   # força do vento no chapéu durante o pulo
@@ -440,6 +442,23 @@ func montar_gnomo() -> void:
 		bota.mesh = bota_mesh; bota.material_override = bota_mat
 		bota.scale = BOTA_TAM; bota.position = BOTA_POS
 		ba.add_child(bota)
+	# mãos: luvinhas cor de pele (palma redonda + polegar para a frente) saindo da ponta das mangas,
+	# presas aos ossos das mãos (acompanham o balanço dos braços)
+	var pele_mat := StandardMaterial3D.new()
+	pele_mat.albedo_color = Color8(242, 196, 168); pele_mat.roughness = 0.75
+	var esfera := SphereMesh.new(); esfera.radius = 1.0; esfera.height = 2.0
+	esfera.radial_segments = 20; esfera.rings = 10
+	for e in [["hand.L", 1.0], ["hand.R", -1.0]]:
+		var ba := BoneAttachment3D.new(); ba.bone_name = e[0]; sk_b.add_child(ba)
+		var mao := Node3D.new(); mao.name = "Mao_" + e[0]
+		mao.position = Vector3(MAO_POS.x * e[1], MAO_POS.y, MAO_POS.z)
+		ba.add_child(mao)
+		var palma := MeshInstance3D.new(); palma.mesh = esfera; palma.material_override = pele_mat
+		palma.scale = MAO_TAM; mao.add_child(palma)
+		var dedao := MeshInstance3D.new(); dedao.mesh = esfera; dedao.material_override = pele_mat
+		dedao.scale = MAO_TAM * Vector3(0.42, 0.55, 0.45)
+		dedao.position = Vector3(-0.035 * e[1], 0.025, 0.055); dedao.rotation = Vector3(0.5, 0.0, 0.35 * e[1])
+		mao.add_child(dedao)
 	corpo_mole = CorpoMole.new(); corpo_mole.name = "CorpoMole"
 	gn.find_child("Skeleton3D", true, false).add_child(corpo_mole)
 	pose_salto = PoseSalto.new(); pose_salto.name = "PoseSalto"

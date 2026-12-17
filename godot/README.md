@@ -36,3 +36,4 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 - Corpo molinho (`scripts/corpo_mole.gd` + molas no `main.gd`): o corpo estica ao sair do chão e no ar, achata ao cair e balança para trás/frente/lados com a inércia (arrancada, freada, curvas).
 - Troca suave entre árvore completa e cartão: entre `LONGE-LONGE_FAIXA` e `LONGE+LONGE_FAIXA` uma some e a outra aparece num pontilhado complementar (shader da árvore + `distance_fade` do cartão).
 - Profundidade de campo: a borda das árvores contra o céu também desfoca (antes ficavam nítidas).
+- Mãos: luvinhas cor de pele (palma + polegar) presas aos ossos das mãos, na ponta das mangas (`MAO_POS`, `MAO_TAM` no `main.gd`).

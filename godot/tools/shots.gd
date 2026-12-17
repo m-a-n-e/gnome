@@ -201,6 +201,22 @@ func _init() -> void:
 		main.jump_q = true; reg.call("pulo correndo", 90)
 		Input.action_release("move_forward"); Input.action_release("run"); reg.call("freada", 60)
 		for l in log: print(l)
+	elif sc == "maos":
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 40; cam.current = true
+		var ht: Transform3D = main.hero.global_transform
+		var j := 0
+		for v in [Vector3(0, 0.7, 2.6), Vector3(2.4, 0.7, 1.0), Vector3(-1.5, 0.9, -2.0)]:
+			cam.global_position = ht * v; cam.look_at(ht * Vector3(0, 0.6, 0))
+			for k in 4: await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j); j += 1
+		Input.action_press("move_forward")
+		for k in 12: await process_frame
+		ht = main.hero.global_transform
+		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
+		for k in 2: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
