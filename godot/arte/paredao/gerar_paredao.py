@@ -7,7 +7,7 @@ import bpy
 
 SAIDA = sys.argv[1]
 R0 = 262.0; INCLINA = 0.10
-NC = 3600            # colunas em volta (~46 cm entre elas)
+NC = 2448            # colunas em volta (~67 cm entre elas; o detalhe fino vem do mapa normal)
 NSEG = 36            # pedaços (cada um ~46 m), para o jogo só desenhar o que a câmera vê
 U_TOTAL = 1644.0     # comprimento da textura em volta (múltiplo de 2, 3 e 12 m: os ladrilhos fecham sem emenda)
 
@@ -73,7 +73,7 @@ for j in range(NR):
     r = RB - RP * (1 - s) ** 1.5 + 0.28 * ruido_rampa[:, j] * (1 - s) * (s > 0)
     linhas_y.append(y); linhas_r.append(r); linhas_tipo.append(1)
 # 3) face de rocha
-NF = 74
+NF = 58
 for j in range(1, NF + 1):
     s = j / NF
     y = (G + HT) + s * (Y_FE - G - HT)
@@ -174,7 +174,7 @@ def nova_malha(nome, P, F, UV=None, C=None):
         uvl = me.uv_layers.new(name="UVMap")
         uvl.data.foreach_set("uv", UV[F.ravel()].astype(np.float32).ravel())
     if C is not None:
-        ca = me.color_attributes.new("Cor", 'FLOAT_COLOR', 'POINT')
+        ca = me.color_attributes.new("Cor", 'BYTE_COLOR', 'POINT')
         ca.data.foreach_set("color", C.astype(np.float32).ravel())
     me.update(); me.validate()
     me.polygons.foreach_set("use_smooth", np.ones(nl, bool))

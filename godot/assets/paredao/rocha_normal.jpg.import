@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://1hyyomnw25x"
-path.s3tc="res://.godot/imported/terra_normal.png-b4b91af4a333bce237ac3a8fd188c7c7.s3tc.ctex"
+uid="uid://cegq184mgg01r"
+path.s3tc="res://.godot/imported/rocha_normal.jpg-7492b679429f834aa239cd6594c95920.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/paredao/terra_normal.png"
-dest_files=["res://.godot/imported/terra_normal.png-b4b91af4a333bce237ac3a8fd188c7c7.s3tc.ctex"]
+source_file="res://assets/paredao/rocha_normal.jpg"
+dest_files=["res://.godot/imported/rocha_normal.jpg-7492b679429f834aa239cd6594c95920.s3tc.ctex"]
 
 [params]
 

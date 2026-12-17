@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbjx6a87ys24v"
-path.s3tc="res://.godot/imported/rocha_cor.png-3bafbc9477329b4076a52dac95757b4a.s3tc.ctex"
+uid="uid://fedu4fh5qcvb"
+path.s3tc="res://.godot/imported/rocha_cor.jpg-0fe1f9c1ee25cd24b2f86ffb5f011570.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/paredao/rocha_cor.png"
-dest_files=["res://.godot/imported/rocha_cor.png-3bafbc9477329b4076a52dac95757b4a.s3tc.ctex"]
+source_file="res://assets/paredao/rocha_cor.jpg"
+dest_files=["res://.godot/imported/rocha_cor.jpg-0fe1f9c1ee25cd24b2f86ffb5f011570.s3tc.ctex"]
 
 [params]
 

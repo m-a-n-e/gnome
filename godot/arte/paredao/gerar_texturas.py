@@ -1,5 +1,5 @@
 # Texturas que repetem sem emenda para o paredão: rocha em camadas e terra com pedras.
-# Saída: <pasta>/rocha_cor.png, rocha_normal.png, terra_cor.png, terra_normal.png (normal OpenGL, como o Godot).
+# Saída: <pasta>/rocha_cor.jpg, rocha_normal.jpg, terra_cor.jpg, terra_normal.jpg (normal OpenGL, como o Godot).
 # Uso: python3 gerar_texturas.py <pasta>
 import sys, numpy as np, cv2
 from scipy.spatial import cKDTree
@@ -43,8 +43,9 @@ def borrar(a, s):
     return cv2.GaussianBlur(b, (0, 0), s)[m:-m, m:-m]
 
 def salvar(pasta, nome, cor, h, forca):
-    cv2.imwrite(f"{pasta}/{nome}_cor.png", np.clip(cor[:, :, ::-1] * 255, 0, 255).astype(np.uint8))
-    cv2.imwrite(f"{pasta}/{nome}_normal.png", normal(h, forca))
+    # JPG de alta qualidade: 3-4x menor que PNG e a diferença não aparece nessas texturas
+    cv2.imwrite(f"{pasta}/{nome}_cor.jpg", np.clip(cor[:, :, ::-1] * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 94])
+    cv2.imwrite(f"{pasta}/{nome}_normal.jpg", normal(h, forca), [cv2.IMWRITE_JPEG_QUALITY, 96])
     print(nome, "média", cor.reshape(-1, 3).mean(0).round(2))
 
 pasta = sys.argv[1]

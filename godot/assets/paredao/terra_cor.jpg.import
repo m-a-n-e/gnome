@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bd6lbgjetnva5"
-path.s3tc="res://.godot/imported/rocha_normal.png-951e205f93e5ffb68ffcbc620f93400c.s3tc.ctex"
+uid="uid://c6k56bgbgrhxr"
+path.s3tc="res://.godot/imported/terra_cor.jpg-ab056b4eb0e147f41f1623faa89cfc03.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/paredao/rocha_normal.png"
-dest_files=["res://.godot/imported/rocha_normal.png-951e205f93e5ffb68ffcbc620f93400c.s3tc.ctex"]
+source_file="res://assets/paredao/terra_cor.jpg"
+dest_files=["res://.godot/imported/terra_cor.jpg-ab056b4eb0e147f41f1623faa89cfc03.s3tc.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=1
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

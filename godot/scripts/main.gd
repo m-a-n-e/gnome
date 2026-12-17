@@ -148,7 +148,7 @@ func montar_paredao() -> void:
 	cena.name = "Paredao"; add_child(cena)
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/paredao.gdshader")
 	for n in ["rocha_cor", "rocha_normal", "terra_cor", "terra_normal"]:
-		mat.set_shader_parameter(n, load("res://assets/paredao/%s.png" % n))
+		mat.set_shader_parameter(n, load("res://assets/paredao/%s.jpg" % n))
 	var mat_pedra: ShaderMaterial = mat.duplicate()
 	mat_pedra.set_shader_parameter("triplanar", true); mat_pedra.set_shader_parameter("usa_cor_vertice", false)
 	var pedras: Array[Mesh] = []
