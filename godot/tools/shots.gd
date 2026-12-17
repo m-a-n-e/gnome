@@ -9,14 +9,15 @@ func shot(nm: String) -> void:
 	for i in 3: await process_frame
 	DirAccess.make_dir_recursive_absolute("/tmp/shots")
 	root.get_viewport().get_texture().get_image().save_png("/tmp/shots/%s.png" % nm)
-	print("foto ", nm)
+	print("foto ", nm, " triângulos=", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " objetos=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 func walk_to(x: float, z: float, max_t: float) -> void:
 	var n := int(max_t * 30.0)
 	for i in n:
 		var d := Vector2(x - main.P.x, z - main.P.z)
 		if d.length() < 0.15: break
 		d = d.normalized() * 3.2 / 30.0
-		main.P.x += d.x; main.P.z += d.y; main.P.face = atan2(d.x, d.y)
+		var np := Paredao.prende(Vector2(main.P.x + d.x, main.P.z + d.y))   # o mesmo limite do jogo
+		main.P.x = np.x; main.P.z = np.y; main.P.face = atan2(d.x, d.y)
 		main.play("Walk")
 		main.step(1.0 / 30.0)
 func _init() -> void:
@@ -31,6 +32,35 @@ func _init() -> void:
 		await shot("inicio")
 		main.out_pitch = 0.05; main.out_dist = 3.0; main.cam_ds = 3.0; await shot("rente")
 		main.out_pitch = 0.55; main.out_dist = 11.0; main.cam_ds = 11.0; await shot("alto")
+	elif sc == "paredao":
+		# o gnomo vai até o pé do paredão em alguns ângulos; fotos de perto, de longe e do centro
+		for i in [0, 1, 2]:
+			var t: float = [0.4, 2.3, 4.4][i]
+			var lim := Paredao.limite(t) - 0.2
+			main.P.x = cos(t) * (lim - 14.0); main.P.z = sin(t) * (lim - 14.0)
+			main.P.y = Terreno.h(main.P.x, main.P.z); main.shown = main.P.y
+			walk_to(cos(t) * (lim + 3.0), sin(t) * (lim + 3.0), 8.0)   # tenta passar do limite
+			print("ang %.1f limite %.2f gnomo em %.2f" % [t, Paredao.limite(t), Vector2(main.P.x, main.P.z).length()])
+			var ol := -t + PI * 0.5   # câmera olhando para o paredão (de dentro para fora)
+			main.out_yaw = atan2(-cos(t), -sin(t)) + 0.35; main.out_pitch = 0.18; main.out_dist = 7.0; main.cam_ds = 7.0
+			sim(0.2); await shot("par_%d_perto" % i)
+			main.out_pitch = 0.05; main.out_dist = 12.0; main.cam_ds = 12.0; main.out_yaw += 0.6
+			await shot("par_%d_rente" % i)
+		# distância média, com sol de tarde batendo na face (vários ângulos)
+		main.hora = 15.5
+		for i in [0, 1, 2]:
+			var t: float = [1.2, 3.3, 5.6][i]
+			var r := Paredao.limite(t) - 45.0
+			main.P.x = cos(t) * r; main.P.z = sin(t) * r; main.P.y = Terreno.h(main.P.x, main.P.z); main.shown = main.P.y
+			main.out_yaw = atan2(-cos(t), -sin(t)) + 0.25; main.out_pitch = 0.02; main.out_dist = 4.0; main.cam_ds = 4.0
+			sim(0.1); await shot("par_medio_%d" % i)
+		main.hora = 9.5
+		# de longe: do meio do campo olhando para o paredão
+		main.P.x = 150.0; main.P.z = 60.0; main.P.y = Terreno.h(150, 60); main.shown = main.P.y
+		main.out_yaw = atan2(-1.0, -0.4); main.out_pitch = 0.1; main.out_dist = 6.0; main.cam_ds = 6.0
+		sim(0.2); await shot("par_longe")
+		main.P.x = 0.0; main.P.z = 0.0; main.P.y = Terreno.h(0, 0); main.shown = main.P.y
+		main.out_yaw = 1.0; main.out_pitch = 0.08; sim(0.2); await shot("par_centro")
 	elif sc == "rastro":
 		walk_to(0.0, -6.0, 4.0)
 		main.out_yaw = 0.35; main.out_pitch = 0.42; main.out_dist = 3.6; main.cam_ds = 3.6; await shot("rastro0")

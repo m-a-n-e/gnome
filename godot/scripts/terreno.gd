@@ -4,7 +4,7 @@ class_name Terreno
 
 const A := 1.7          # amplitude geral dos morros
 const TAM := 1000.0      # lado do terreno (m)
-const LIMITE := 280.0   # até onde o gnomo pode ir
+# (o limite do mundo agora é o paredão: scripts/paredao.gd)
 
 static func h(x: float, z: float) -> float:
 	return A * (2.4 * sin(x * 0.021 + 0.6) * cos(z * 0.017 - 0.3)

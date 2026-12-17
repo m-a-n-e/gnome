@@ -14,6 +14,7 @@ var hero: Node3D
 var ap: AnimationPlayer
 var cur_anim := ""
 var chao_mat: ShaderMaterial
+var paredao_mats: Array = []
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
@@ -77,6 +78,7 @@ func _ready() -> void:
 	randomize()
 	montar_ambiente()
 	montar_chao()
+	if not OS.has_environment("SEM_PAREDAO"): montar_paredao()
 	montar_grama()
 	await montar_arvores()
 	montar_folhas_caindo()
@@ -139,6 +141,126 @@ func montar_chao() -> void:
 	mi.material_override = chao_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+func montar_paredao() -> void:
+	# paredão de terra e pedras em volta do mundo (malha: arte/paredao/gerar_paredao.py; forma: paredao.gd)
+	var cena: Node3D = (load("res://assets/paredao/paredao.glb") as PackedScene).instantiate()
+	cena.name = "Paredao"; add_child(cena)
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/paredao.gdshader")
+	for n in ["rocha_cor", "rocha_normal", "terra_cor", "terra_normal"]:
+		mat.set_shader_parameter(n, load("res://assets/paredao/%s.png" % n))
+	var mat_pedra: ShaderMaterial = mat.duplicate()
+	mat_pedra.set_shader_parameter("triplanar", true); mat_pedra.set_shader_parameter("usa_cor_vertice", false)
+	var pedras: Array[Mesh] = []
+	for mi in cena.find_children("*", "MeshInstance3D", true, false):
+		if mi.name.begins_with("Pedra"):
+			pedras.append((mi as MeshInstance3D).mesh); mi.queue_free()
+		else:
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	paredao_mats = [mat, mat_pedra]
+	# pedregulhos no pé: na rampa e logo na frente dela, meio enterrados; um grupo por pedaço do anel
+	# e por modelo, que some de longe (a névoa já esconde)
+	var rng := RandomNumberGenerator.new(); rng.seed = 77
+	const NSEG := 36
+	var grupos := {}
+	for i in 2200:
+		var t := rng.randf() * TAU
+		var esc := 0.22 + pow(rng.randf(), 3.0) * 2.4
+		var s := pow(rng.randf(), 1.3) * 0.8
+		var rr := Paredao.rb(t) - Paredao.rampa(t) * pow(1.0 - s, 1.5)
+		var y := Paredao.pe(t) + s * Paredao.altura_rampa(t)
+		if rng.randf() < 0.25:   # algumas rolaram para a frente da rampa
+			rr = Paredao.rb(t) - Paredao.rampa(t) - rng.randf() * 0.8; s = 0.0
+			y = Terreno.h(rr * cos(t), rr * sin(t))
+		# nenhuma pedra invade o caminho do gnomo
+		rr = maxf(rr, Paredao.limite(t) + esc * 1.05)
+		if s == 0.0: y = Terreno.h(rr * cos(t), rr * sin(t))
+		else: y = Paredao.pe(t) + clampf(1.0 - pow((Paredao.rb(t) - rr) / Paredao.rampa(t), 1.0 / 1.5), 0.0, 1.0) * Paredao.altura_rampa(t)
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5).normalized(), rng.randf() * 0.35)
+		b = b.scaled(Vector3.ONE * esc)
+		var tr := Transform3D(b, Vector3(rr * cos(t), y - esc * rng.randf_range(0.2, 0.45), rr * sin(t)))
+		var chave := Vector2i(int(posmod(t, TAU) / TAU * NSEG) % NSEG, rng.randi() % pedras.size())
+		if not grupos.has(chave): grupos[chave] = []
+		grupos[chave].append(tr)
+	for chave in grupos:
+		var lista: Array = grupos[chave]
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = pedras[chave.y]
+		mm.instance_count = lista.size()
+		for i in lista.size(): mm.set_instance_transform(i, lista[i])
+		var no := MultiMeshInstance3D.new(); no.multimesh = mm; no.material_override = mat_pedra
+		no.visibility_range_end = 150.0; no.visibility_range_end_margin = 20.0
+		no.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		cena.add_child(no)
+	# tufos de grama na beirada: uma fileira pendendo para fora e duas por cima
+	var tufo := tufo_grama()
+	var mat_g := ShaderMaterial.new(); mat_g.shader = load("res://shaders/grama_borda.gdshader")
+	paredao_mats.append(mat_g)
+	for sg in NSEG:
+		var trs: Array = []
+		var t0 := float(sg) / NSEG * TAU; var t1 := float(sg + 1) / NSEG * TAU
+		var passo := 0.3 / Paredao.R0
+		var t := t0
+		while t < t1:
+			for fila in 3:
+				var tt := t + rng.randf_range(-0.4, 0.4) * passo
+				var rad := Vector3(cos(tt), 0, sin(tt))
+				var rbo := Paredao.r_borda(tt); var topo := Paredao.topo(tt)
+				var pos: Vector3; var cima: Vector3
+				match fila:
+					0: pos = rad * (rbo + 0.02) + Vector3.UP * (topo - 0.06); cima = (-rad * 0.85 + Vector3.UP * 0.25).normalized()
+					1: pos = rad * (rbo + 0.3) + Vector3.UP * (topo + 0.04); cima = (-rad * 0.45 + Vector3.UP).normalized()
+					_: pos = rad * (rbo + 0.85 + rng.randf() * 1.2) + Vector3.UP * (topo + 0.1); cima = (-rad * 0.15 + Vector3.UP).normalized()
+				var lado := cima.cross(rad).normalized()
+				var fr := lado.cross(cima).normalized()
+				var b := Basis(lado, cima, fr).rotated(cima, rng.randf() * TAU)
+				var e := rng.randf_range(1.5, 2.6) if fila == 0 else rng.randf_range(1.1, 2.0)
+				trs.append(Transform3D(b.scaled_local(Vector3(e, e * rng.randf_range(0.8, 1.3), e)), pos))
+			t += passo
+		# tufos na rampa de cascalho, em grupos (mais no pé, onde encontra o campo)
+		var n_grupos := 22
+		for gi in n_grupos:
+			var tg := rng.randf_range(t0, t1)
+			var sg0 := pow(rng.randf(), 1.6) * 0.75
+			for k in rng.randi_range(10, 30):
+				var tt := tg + rng.randfn(0.0, 1.6) / Paredao.R0
+				var s := clampf(sg0 + rng.randfn(0.0, 0.08), 0.0, 0.85)
+				var rr := Paredao.rb(tt) - Paredao.rampa(tt) * pow(1.0 - s, 1.5)
+				var y := Paredao.pe(tt) + s * Paredao.altura_rampa(tt) - 0.04
+				var b := Basis(Vector3.UP, rng.randf() * TAU)
+				var e := rng.randf_range(1.3, 2.4)
+				trs.append(Transform3D(b.scaled(Vector3(e, e * rng.randf_range(0.7, 1.2), e)), Vector3(rr * cos(tt), y, rr * sin(tt))))
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = tufo
+		mm.instance_count = trs.size()
+		for i in trs.size(): mm.set_instance_transform(i, trs[i])
+		var no := MultiMeshInstance3D.new(); no.multimesh = mm; no.material_override = mat_g
+		no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		no.visibility_range_end = 170.0; no.visibility_range_end_margin = 20.0
+		no.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		cena.add_child(no)
+
+func tufo_grama() -> ArrayMesh:
+	# um tufo: 9 folhas curvas saindo do mesmo ponto; UV.y = altura na folha
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new(); rng.seed = 5
+	for f in 9:
+		var yaw := rng.randf() * TAU; var incl := rng.randf_range(0.15, 0.9)
+		var alt := rng.randf_range(0.22, 0.5); var larg := rng.randf_range(0.022, 0.036)
+		var dir := Vector3(cos(yaw), 0, sin(yaw)); var lado := Vector3(-dir.z, 0, dir.x)
+		var base := dir * rng.randf_range(0.0, 0.06)
+		var pts: Array = []
+		for k in 5:
+			var t := k / 4.0
+			var ang := incl * t * 1.6
+			var p := base + dir * alt * (1.0 - cos(ang)) / maxf(incl * 1.6, 0.01) * 1.0 + Vector3.UP * alt * sin(ang) / maxf(incl * 1.6, 0.01)
+			if incl * 1.6 < 0.01: p = base + Vector3.UP * alt * t
+			var w := larg * pow(1.0 - t, 0.8)
+			pts.append([p - lado * w, p + lado * w, t])
+		for k in 4:
+			var a0: Array = pts[k]; var a1: Array = pts[k + 1]
+			for v in [[a0[0], a0[2], 0.0], [a1[0], a1[2], 0.0], [a0[1], a0[2], 1.0], [a0[1], a0[2], 1.0], [a1[0], a1[2], 0.0], [a1[1], a1[2], 1.0]]:
+				st.set_uv(Vector2(v[2], v[1])); st.add_vertex(v[0])
+	return st.commit()
 
 func folha(ts: Array) -> ArrayMesh:
 	# uma folha: tiras que afinam até a ponta; UV = (lado, altura relativa)
@@ -228,9 +350,10 @@ func montar_arvores() -> void:
 		for q in postas:
 			if (q[0] as Vector2).distance_to(p) < r + float(q[1]): return false
 		return true
-	var por := func(md: Dictionary, p: Vector2, esc: float, tronco: float) -> void:
+	var por := func(md: Dictionary, p: Vector2, esc: float, tronco: float, y_fixo := -INF) -> void:
 		var hmin := Terreno.h(p.x, p.y)
 		for k in 6: hmin = minf(hmin, Terreno.h(p.x + cos(k * 1.05) * 0.6, p.y + sin(k * 1.05) * 0.6))
+		if y_fixo > -INF: hmin = y_fixo
 		var base := Node3D.new()
 		base.position = Vector3(p.x, hmin - 0.08, p.y); base.scale = Vector3.ONE * esc
 		raiz.add_child(base)
@@ -284,6 +407,14 @@ func montar_arvores() -> void:
 		if rng.randf() < 0.75 and livre.call(p, 9.0):
 			var md: Dictionary = sorteia.call(); var esc := rng.randf_range(0.85, 1.2)
 			por.call(md, p, esc, md.tronco); postas.append([p, 4.0 * esc])
+	# árvores no platô, lá em cima do paredão (vistas de baixo, por trás da beirada)
+	for k in 150:
+		var t := rng.randf() * TAU; var d := rng.randf_range(7.0, 60.0)
+		var r := Paredao.r_borda(t) + 0.85 + d
+		var p := Vector2(cos(t), sin(t)) * r
+		if livre.call(p, 7.0):
+			var md: Dictionary = sorteia.call(); var esc := rng.randf_range(0.9, 1.3)
+			por.call(md, p, esc, 0.0, Paredao.h_plato(t, d) + 0.02); postas.append([p, 4.0 * esc])
 
 
 const FOLHAS_EMISSORES := 18   # só as árvores mais perto do gnomo soltam folhas
@@ -647,7 +778,7 @@ func step(dt: float) -> void:
 		ix /= len_; iy /= len_
 		var s := sin(out_yaw); var c := cos(out_yaw)
 		var vx := c * ix - s * iy; var vz := -s * ix - c * iy; var sp := (CORRE if run else ANDA) * dt
-		var np := tronco_empurra(Vector2(P.x + vx * sp, P.z + vz * sp)).limit_length(Terreno.LIMITE)
+		var np := Paredao.prende(tronco_empurra(Vector2(P.x + vx * sp, P.z + vz * sp)))
 		P.x = np.x; P.z = np.y
 		P.face = turn(P.face, atan2(vx, vz), minf(1.0, dt * 14.0))
 	# pulo em 3 tempos: antecipação (agacha, braços para trás) -> no ar (pernas dobradas, braços
@@ -839,7 +970,7 @@ func view() -> void:
 	var d := 0.4
 	while d < dist:
 		var p := t + dir * d
-		if p.y < Terreno.h(p.x, p.z) + 0.35 or bate_tronco(p):
+		if p.y < Terreno.h(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p):
 			hit = d; break
 		d += 0.15
 	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, get_process_delta_time() * 2.2)
