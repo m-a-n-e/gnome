@@ -17,6 +17,8 @@ var chao_mat: ShaderMaterial
 var paredao_mats: Array = []
 var cam_sobe := 0.0   # quanto a câmera subiu para fugir de um obstáculo perto do gnomo
 var cam_gira := 0.0   # quanto ela girou para o lado para contornar o obstáculo
+var cam_teto := Vector3.ZERO   # posição da câmera presa no alto, dentro da casa
+var controle_yaw := 0.0   # direção usada pelos controles (a da câmera de verdade)
 var cogumelo_malhas: Array = []
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
@@ -422,7 +424,8 @@ var casa_inv := Transform3D()
 var casa_porta_aberta := false
 var casa_corte := 0.0            # 0 fora, 1 dentro (vista em corte)
 var casa_mats_corte: Array = []  # materiais das peças que somem na vista em corte
-const PORTA_ABRE := 1.6          # quanto a porta gira (para dentro), em radianos
+const PORTA_ABRE := -1.6         # quanto a porta gira (para fora, ao lado dos degraus), em radianos
+var casa_entrando := false
 const PORTA_LARG := 1.16
 const CASA_DEGRAUS := [[-0.77, 3.23, 0.5, -0.04], [-0.31, 3.27, 0.5, -0.04], [-0.55, 2.97, 0.5, 0.2], [-0.55, 2.75, 0.42, 0.42]]
 
@@ -452,10 +455,11 @@ func casa_atualiza(dt: float) -> void:
 	# entrou na casa? liga a vista em corte aos poucos
 	var lp := casa_inv * Vector3(P.x, 0, P.z)
 	var dentro := absf(lp.x) < 1.84 and absf(lp.z) < 2.04
-	casa_corte = move_toward(casa_corte, 1.0 if dentro else 0.0, dt * 2.2)
+	casa_entrando = dentro
+	casa_corte = move_toward(casa_corte, 1.0 if dentro else 0.0, dt * 0.95)
 	if ui_porta: ui_porta.visible = perto_da_porta(); ui_porta.text = "E  " + ("fechar a porta" if casa_porta_aberta else "abrir a porta")
 	var e := casa_porta_ang / 1.75
-	casa_porta.rotation.y = PORTA_ABRE * (e * e * (3.0 - 2.0 * e))   # abre para dentro
+	casa_porta.rotation.y = PORTA_ABRE * (e * e * (3.0 - 2.0 * e))   # abre para fora
 	# lareira tremulando; à noite as luzes de dentro ficam mais fortes
 	var t := Time.get_ticks_msec() / 1000.0
 	for l in casa_luzes:
@@ -485,7 +489,7 @@ func casa_corte_atualiza(cam_pos: Vector3) -> void:
 	var d := Vector2(cam_pos.x - c.x, cam_pos.z - c.z)
 	d = d.normalized() if d.length() > 0.01 else Vector2(0, 1)
 	for m in casa_mats_corte:
-		(m as ShaderMaterial).set_shader_parameter("corte", casa_corte)
+		(m as ShaderMaterial).set_shader_parameter("corte", 0.0)   # (vista em corte desligada: a câmera fica dentro, presa no alto)
 		(m as ShaderMaterial).set_shader_parameter("corte_centro", c)
 		(m as ShaderMaterial).set_shader_parameter("corte_dir", d)
 
@@ -1190,7 +1194,7 @@ func step(dt: float) -> void:
 	var run := Input.is_action_pressed("run")
 	if len_ > 0.0:
 		ix /= len_; iy /= len_
-		var s := sin(out_yaw); var c := cos(out_yaw)
+		var s := sin(controle_yaw); var c := cos(controle_yaw)
 		var vx := c * ix - s * iy; var vz := -s * ix - c * iy; var sp := (CORRE if run else ANDA) * dt
 		var np := Paredao.prende(caixa_empurra(tronco_empurra(Vector2(P.x + vx * sp, P.z + vz * sp)), 0.35))
 		P.x = np.x; P.z = np.y
@@ -1377,12 +1381,9 @@ func atualizar_rastro(dt: float) -> void:
 
 # ================= câmera =================
 func view() -> void:
-	# dentro da casa (casa_corte 0..1): vista em corte, como casa de bonecas. A câmera fica do lado de fora,
-	# um pouco mais alta e mais perto, sem bater na casa; o telhado e as paredes do lado dela somem.
-	var kc := casa_corte
-	var t := Vector3(hero.global_position.x, shown + lerpf(1.25, 0.85, kc), hero.global_position.z)
-	var dist: float = lerpf(out_dist, clampf(out_dist, 5.0, 7.5), kc)
-	var pit_base := lerpf(out_pitch, maxf(out_pitch, 0.68), kc)
+	var t := Vector3(hero.global_position.x, shown + 1.25, hero.global_position.z)
+	var dist: float = out_dist
+	var pit_base := out_pitch
 	var dir := Vector3(sin(out_yaw) * cos(pit_base), sin(pit_base), cos(out_yaw) * cos(pit_base))
 	# não deixa a câmera entrar no morro
 	# não deixa a câmera entrar no morro, nos troncos, nos cogumelos grandes nem no paredão; para um pouco
@@ -1391,7 +1392,7 @@ func view() -> void:
 		var dl := 0.3
 		while dl < ate:
 			var p := t + dd * dl
-			if p.y < chao(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p) or (kc < 0.5 and bate_caixa(p)):
+			if p.y < chao(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p) or bate_caixa(p):
 				return maxf(dl - 0.3, 0.3)
 			dl += 0.1
 		return ate
@@ -1428,8 +1429,42 @@ func view() -> void:
 	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, get_process_delta_time() * 2.2)
 	var pos := t + dir * minf(dist, cam_ds)
 	pos.y = maxf(pos.y, chao(pos.x, pos.z) + 0.35)
+	# dentro da casa: câmera presa no alto, no canto da frente do lado oposto à dobradiça (longe da folha da
+	# porta), olhando para o gnomo com a lente mais aberta; desliza devagar conforme ele anda. Na troca, a
+	# câmera vai até a frente da porta, entra pela abertura e sobe até o canto (e faz o inverso ao sair).
+	var ke := casa_corte
+	if casa != null and casa_corte > 0.0:
+		var lp := casa_inv * Vector3(P.x, 0, P.z)
+		var ct := casa.global_transform
+		var alvo_teto: Vector3 = ct * Vector3(clampf(0.95 - lp.x * 0.3, 0.55, 1.35), 3.55, clampf(1.6 - maxf(lp.z, 0.0) * 0.1, 1.35, 1.6))
+		var dtv := get_process_delta_time()
+		cam_teto = alvo_teto if cam_teto == Vector3.ZERO else cam_teto.lerp(alvo_teto, minf(1.0, dtv * 2.0))
+		var na_porta: Vector3 = ct * Vector3(-0.5, 2.8, 2.08)   # no alto do arco da porta
+		var ez := func(x: float) -> float: return x * x * (3.0 - 2.0 * x)
+		if casa_entrando:
+			# entrando: de trás do gnomo (lá fora) passa pelo alto da porta e sobe até o canto
+			if ke < 0.5: pos = pos.lerp(na_porta, ez.call(ke / 0.5))
+			else: pos = na_porta.lerp(cam_teto, ez.call((ke - 0.5) / 0.5))
+		else:
+			# saindo: do canto direto para trás dele (ainda dentro, olhando para a porta), e o segue para fora
+			pos = pos.lerp(cam_teto, ez.call(ke))
+		var mira_dentro := Vector3(hero.global_position.x, shown + 0.8, hero.global_position.z)
+		t = t.lerp(mira_dentro, ez.call(ke))
+	else:
+		cam_teto = Vector3.ZERO
+	ke = ke * ke * (3.0 - 2.0 * ke)
+	cam.fov = lerpf(60.0, 74.0, ke)
 	cam.global_position = pos
 	cam.look_at(t, Vector3.UP)
+	# os controles seguem a direção de verdade da câmera; dentro de casa, a câmera de fora acompanha a de dentro
+	# (ao sair, ela continua do mesmo lado)
+	var fw := t - pos
+	var yaw_cam := atan2(-fw.x, -fw.z)
+	controle_yaw = yaw_cam if ke > 0.0 else out_yaw
+	if ke > 0.98 and casa != null:
+		# a câmera de fora fica pronta atrás do gnomo olhando para a porta: ao sair, ela o segue para fora
+		var bz := casa.global_basis.z
+		out_yaw = atan2(-bz.x, -bz.z); out_pitch = 0.3; cam_ds = 2.0
 	casa_corte_atualiza(pos)
 	# a grama e o chão acompanham o gnomo
 	for gr in grama:

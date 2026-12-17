@@ -247,6 +247,34 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "casa4":
+		# entrada e saída filmadas: anda com passos de jogo (0,02 s), câmera do jogo
+		var ct: Transform3D = main.casa.global_transform
+		main.pronto = false
+		main.hora = 11.0; main.ciclo()
+		main.casa_porta_aberta = true
+		for k in 80: main.casa_atualiza(0.03)
+		var pt := ct * Vector3(-0.55, 0, 5.5)
+		main.P.x = pt.x; main.P.z = pt.z; main.P.y = main.chao(pt.x, pt.z); main.shown = main.P.y
+		main.out_yaw = atan2(ct.basis.z.x, ct.basis.z.z); main.out_pitch = 0.3; main.out_dist = 6.0; main.cam_ds = 6.0
+		main.controle_yaw = main.out_yaw
+		var rota := [ct * Vector3(-0.55, 0, 3.0), ct * Vector3(-0.55, 0, 1.45), ct * Vector3(0.4, 0, 0.9), ct * Vector3(0.5, 0, -0.35), ct * Vector3(-0.2, 0, -0.7), ct * Vector3(0.4, 0, 0.9), ct * Vector3(-0.55, 0, 1.5), ct * Vector3(-0.55, 0, 3.0), ct * Vector3(-0.55, 0, 6.0)]
+		var n := 0; var it := 0
+		for alvo in rota:
+			for k in 400:
+				var d := Vector2(alvo.x - main.P.x, alvo.z - main.P.z)
+				if d.length() < 0.06: break
+				var np: Vector2 = main.caixa_empurra(Vector2(main.P.x, main.P.z) + d.normalized() * 0.045, 0.35)
+				main.P.x = np.x; main.P.z = np.y; main.P.face = atan2(d.x, d.y)
+				main.P.y = main.chao(main.P.x, main.P.z); main.shown = main.P.y
+				main.hero.global_transform = Transform3D(Basis(Vector3.UP, main.P.face), Vector3(main.P.x, main.shown, main.P.z))
+				main.casa_atualiza(0.02)
+				main.view()
+				it += 1
+				if it % 9 == 0:
+					await process_frame
+					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c4_%03d.png" % n); n += 1
+		print("quadros ", n)
 	elif sc == "casa3":
 		var ct: Transform3D = main.casa.global_transform
 		main.pronto = false
