@@ -356,6 +356,21 @@ for i in np.where((J == BEARD).any(1))[0]:
     it = sorted(w.items(), key=lambda e: -e[1])[:4]
     Jc[i] = 0; Wc[i] = 0
     for m, (q, x) in enumerate(it): Jc[i, m] = q; Wc[i, m] = x
+# os "pés" do modelo eram só o fundo do corpo: ao andar viravam uma lâmina fina.
+# Agora o corpo não segue os ossos dos pés; main.gd põe botas de verdade neles.
+FL, FR = nomes.index('foot.L'), nomes.index('foot.R')
+wpe = np.stack([(Wc * (Jc == FL)).sum(1), (Wc * (Jc == FR)).sum(1)], 1)
+sapato = np.zeros(len(Jc), bool)   # o fundo do corpo não segue mais os pés: no jogo há botas próprias presas aos ossos dos pés
+lado = np.where(wpe[:, 0] >= wpe[:, 1], FL, FR)
+for i in np.where(sapato)[0]:
+    Jc[i] = [lado[i], 0, 0, 0]; Wc[i] = [1, 0, 0, 0]
+for i in np.where(~sapato & (wpe.sum(1) > 0))[0]:
+    w = {}
+    for q, x in zip(Jc[i], Wc[i]):
+        if x > 0: q = BODY if q in (FL, FR) else q; w[q] = w.get(q, 0) + x
+    Jc[i] = 0; Wc[i] = 0
+    for m, (q, x) in enumerate(sorted(w.items(), key=lambda e: -e[1])[:4]): Jc[i, m] = q; Wc[i, m] = x
+print('sapatos rígidos', int(sapato.sum()), 'corpo solto dos pés', int((~sapato & (wpe.sum(1) > 0)).sum()))
 print('vértices do corpo soltos do osso da barba', int((J == BEARD).any(1).sum()))
 prim['attributes'] = {
     'POSITION': novo((P2 - Nmem * (kf * 0.025)[:, None]).astype(np.float32), 'VEC3', 5126, 34962, True),

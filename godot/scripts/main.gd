@@ -17,7 +17,9 @@ var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
 var pose_salto: PoseSalto
-const PASSO_NO_AR := 0.25   # tamanho do passo das pernas no ar (1 = igual à caminhada)
+const PASSO_NO_AR := 0.6   # tamanho do passo das pernas no ar (1 = igual à caminhada)
+const BOTA_TAM := Vector3(0.12, 0.07, 0.17)   # meia-largura, meia-altura, meio-comprimento
+const BOTA_POS := Vector3(0.0, 0.0, 0.06)
 var chapeu: SpringBoneSimulator3D
 const CHAPEU_RIGIDEZ := 2.0
 const CHAPEU_VENTO := 0.35   # força do vento no chapéu durante o pulo
@@ -331,6 +333,19 @@ func montar_gnomo() -> void:
 		var mi := m as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mi.set_surface_override_material(0, cores)
+	# botas: os pés do modelo eram só o fundo do corpo (ao andar viravam uma lâmina fina);
+	# o corpo agora fica parado e cada osso de pé leva uma bota arredondada de verdade
+	var sk_b: Skeleton3D = gn.find_child("Skeleton3D", true, false)
+	var bota_mat := StandardMaterial3D.new()
+	bota_mat.albedo_color = Color(0.035, 0.035, 0.04); bota_mat.roughness = 0.55
+	var bota_mesh := SphereMesh.new(); bota_mesh.radius = 1.0; bota_mesh.height = 2.0
+	bota_mesh.radial_segments = 24; bota_mesh.rings = 12
+	for n in ["foot.L", "foot.R"]:
+		var ba := BoneAttachment3D.new(); ba.bone_name = n; sk_b.add_child(ba)
+		var bota := MeshInstance3D.new(); bota.name = "Bota_" + n
+		bota.mesh = bota_mesh; bota.material_override = bota_mat
+		bota.scale = BOTA_TAM; bota.position = BOTA_POS
+		ba.add_child(bota)
 	pose_salto = PoseSalto.new(); pose_salto.name = "PoseSalto"
 	gn.find_child("Skeleton3D", true, false).add_child(pose_salto)   # antes das molas, que reagem a ela
 	montar_barba(gn.find_child("Skeleton3D", true, false))

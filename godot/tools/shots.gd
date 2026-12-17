@@ -148,6 +148,19 @@ func _init() -> void:
 			print("chapéu ", i, " ", e[0], " ponta(local) ", tip)
 			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/chapeu_%d.png" % i)
 			i += 1
+	elif sc == "pes":
+		# andando para o lado, visto de lado na altura dos pés, sem grama; depois um pulo
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 40
+		Input.action_press("move_right")
+		for j in 10:
+			if j == 6: main.jump_q = true
+			for k in 4: await process_frame
+			var ht: Transform3D = main.hero.global_transform
+			cam.global_position = ht.origin + ht.basis * Vector3(2.2, 0.25, 0.3); cam.look_at(ht.origin + Vector3(0, 0.3, 0)); cam.current = true
+			await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/pes_%d.png" % j)
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
