@@ -201,9 +201,10 @@ def barba(p):
     rng = np.random.default_rng(7)
     for k in range(13):
         u = -1 + 2 * k / 12
-        xa = u * 0.37
-        za = 0.695 - 0.06 * abs(u) ** 1.5
-        ya = -0.35 - 0.10 * math.cos(u * 1.2) + 0.09 * abs(u) ** 2
+        # raiz de cada mecha encostada (e um pouco enterrada) na bochecha: segue a curva do rosto
+        xa = u * 0.31
+        za = 0.70 - 0.05 * abs(u) ** 1.5
+        ya = -0.04 - 0.36 * math.sqrt(max(0.0, 1 - (xa / 0.37) ** 2)) + 0.035
         zb = 0.06 + 0.30 * abs(u) ** 1.7 + rng.uniform(-0.02, 0.02)
         xb = u * 0.15 + rng.uniform(-0.015, 0.015)
         yb = -0.50 + 0.10 * abs(u) ** 1.5

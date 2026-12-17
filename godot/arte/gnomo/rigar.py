@@ -79,12 +79,22 @@ def casaco(co):
     return out
 
 
+def barra_saia(co):
+    # a barra do casaco e a saia creme acompanham um pouco as pernas: perto de cada pé, a parte de
+    # baixo vai junto com o osso do pé (o bico da bota não fura o pano quando ele dá o passo)
+    x, z = co[:, 0], co[:, 2]
+    baixo = 1 - suav(z, 0.12, 0.30)
+    wl = 0.75 * baixo * np.exp(-((x - 0.2) ** 2) / (2 * 0.11 ** 2))
+    wr = 0.75 * baixo * np.exp(-((x + 0.2) ** 2) / (2 * 0.11 ** 2))
+    return {"body": 1 - wl - wr, "foot.L": wl, "foot.R": wr}
+
+
 REGRAS = {
-    "Chapeu": chapeu, "Barba": barba, "Bigode": um("beard"), "Casaco": um("body"),
+    "Chapeu": chapeu, "Barba": barba, "Bigode": um("beard"), "Casaco": barra_saia,
     "Cabeca": chapeu, "Nariz": um("nose"), "Olho.L": um("eye.L"), "Olho.R": um("eye.R"), "Brilho.L": um("eye.L"), "Brilho.R": um("eye.R"),
     "Manga.L": um("hand.L"), "Manga.R": um("hand.R"), "Punho.L": um("hand.L"), "Punho.R": um("hand.R"), "Mao.L": um("hand.L"), "Mao.R": um("hand.R"),
     "Bota.L": um("foot.L"), "Bota.R": um("foot.R"),
-    "Barra": um("body"), "Cinto": um("body"), "Mochila": um("body"), "Mochila_Tampa": um("body"),
+    "Barra": barra_saia, "Cinto": um("body"), "Mochila": um("body"), "Mochila_Tampa": um("body"),
     "Mochila_Alcas": um("body"), "Corpo": um("body"),
 }
 
