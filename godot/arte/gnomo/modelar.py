@@ -108,7 +108,7 @@ def espelha(ob, nome):
 # ---------------- medidas (em metros) ----------------
 Z_TOPO = 1.90
 NARIZ_C = np.array([0.0, -0.44, 0.80]); NARIZ_R = 0.152
-OLHO_C = np.array([0.215, -0.33, 0.80]); OLHO_R = 0.064
+OLHO_C = np.array([0.215, -0.372, 0.828]); OLHO_R = 0.064
 OMBRO = np.array([0.30, 0.01, 0.63]); PULSO = np.array([0.47, -0.035, 0.40])
 
 
@@ -159,9 +159,19 @@ def chapeu():
     return ob
 
 # ---------------- cabeça, nariz, olhos ----------------
+def raio_touca(z):
+    # raio de dentro do chapéu em cada altura (mesma conta do chapéu, menos a espessura do feltro)
+    t = np.clip((z - 0.73) / (Z_TOPO - 0.06 - 0.73), 0, 1) ** (1 / 0.95) * 0.86
+    return 0.45 * (1 - t) ** 0.80 * (1 + 0.10 * np.sin(np.pi * t ** 0.75)) - 0.045
+
+
 def cabeca(p):
-    d = S.elipsoide(p, (0.0, -0.02, 0.85), (0.37, 0.345, 0.25))
-    return S.suave(d, S.esfera(p, (0, -0.30, 0.79), 0.12), 0.06)   # bochechas levemente para a frente
+    # cabeça que enche a touca: acompanha o lado de dentro do chapéu (não fica vão nem fura o feltro)
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]
+    rr = np.sqrt(x ** 2 + (y / 0.96) ** 2)
+    d = np.maximum(rr - raio_touca(z), np.maximum(0.70 - z, z - 1.25))
+    d = S.suave(d, S.elipsoide(p, (0.0, -0.04, 0.80), (0.36, 0.36, 0.17)), 0.06)   # bochechas e queixo
+    return d * 0.95
 
 
 def nariz(p):
@@ -182,14 +192,14 @@ def barba(p):
     for k in range(13):
         u = -1 + 2 * k / 12
         xa = u * 0.37
-        za = 0.735 - 0.06 * abs(u) ** 1.5
-        ya = -0.33 - 0.10 * math.cos(u * 1.2) + 0.09 * abs(u) ** 2
+        za = 0.695 - 0.06 * abs(u) ** 1.5
+        ya = -0.35 - 0.10 * math.cos(u * 1.2) + 0.09 * abs(u) ** 2
         zb = 0.06 + 0.30 * abs(u) ** 1.7 + rng.uniform(-0.02, 0.02)
         xb = u * 0.15 + rng.uniform(-0.015, 0.015)
         yb = -0.50 + 0.10 * abs(u) ** 1.5
         xm = u * 0.33 + rng.uniform(-0.02, 0.02); ym = -0.58 + 0.13 * abs(u) ** 1.8; zm = (za + zb) * 0.5 + 0.07
         x2 = (xm + xb) / 2 + 0.03 * math.sin(k * 2.1); y2 = (ym + yb) / 2 - 0.01; z2 = (zm + zb) / 2
-        ra = 0.085 + 0.01 * (1 - abs(u)); rm = 0.08; r2 = 0.055; rb = 0.014
+        ra = 0.072 + 0.01 * (1 - abs(u)); rm = 0.08; r2 = 0.055; rb = 0.014
         e = S.suave(S.capsula_cone(p, (xa, ya, za), (xm, ym, zm), ra, rm), S.capsula_cone(p, (xm, ym, zm), (x2, y2, z2), rm, r2), 0.03)
         e = S.suave(e, S.capsula_cone(p, (x2, y2, z2), (xb, yb, zb), r2, rb), 0.02)
         d = e if isinstance(d, float) else S.suave(d, e, 0.012)
@@ -331,9 +341,9 @@ def corpo(p):
 
 
 chapeu()
-peca_sdf("Cabeca", cabeca, (-0.4, -0.45, 0.58), (0.4, 0.4, 1.12), 0.008, 1800, "Pele")
+peca_sdf("Cabeca", cabeca, (-0.46, -0.46, 0.55), (0.46, 0.44, 1.25), 0.008, 2000, "Pele")
 peca_sdf("Nariz", nariz, (-0.18, -0.6, 0.66), (0.18, -0.25, 1.0), 0.004, 900, "Pele_Nariz")
-o = peca_sdf("Olho.L", olho, (0.13, -0.40, 0.73), (0.28, -0.24, 0.89), 0.003, 300, "Olho")
+o = peca_sdf("Olho.L", olho, (0.13, -0.46, 0.74), (0.30, -0.28, 0.92), 0.003, 300, "Olho")
 espelha(o, "Olho.R")
 peca_sdf("Barba", barba, (-0.52, -0.72, 0.02), (0.52, -0.12, 0.84), 0.0055, 7000, "La_Barba")
 peca_sdf("Bigode", bigode, (-0.36, -0.66, 0.50), (0.36, -0.34, 0.78), 0.0035, 1600, "La_Barba")
