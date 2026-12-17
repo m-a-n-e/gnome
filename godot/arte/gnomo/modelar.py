@@ -251,7 +251,9 @@ def casaco(p):
 def manga(p):
     # manga do casaco: tubo de feltro que afina do ombro ao pulso, com o topo enfiado no ombro do casaco
     topo = np.array([0.255, 0.01, 0.645])
-    d = S.capsula_cone(p, topo, PULSO, 0.112, 0.088)
+    eixo = (PULSO - topo) / np.linalg.norm(PULSO - topo)
+    fim = PULSO - eixo * 0.075            # a ponta da manga termina dentro do punho creme
+    d = S.capsula_cone(p, topo, fim, 0.112, 0.086)
     d = S.suave(d, S.esfera(p, topo, 0.105), 0.03)
     # dobras suaves do feltro no cotovelo
     meio = (topo + PULSO) / 2
@@ -311,14 +313,16 @@ def mao(p):
     q = p - base
     lx = q @ fora; ly = -(q @ baixo); lz = q @ frente
     L = np.stack([lx, ly, lz], -1) / 1.55
-    d = S.caixa_red(L, np.array([0.0, -0.064, 0.0]), (0.032, 0.044, 0.047), 0.026)
-    for zz, comp, r in [(-0.0355, 0.112, 0.0130), (-0.0118, 0.124, 0.0142), (0.0118, 0.128, 0.0145), (0.0355, 0.121, 0.0140)]:
-        f = S.capsula(L, (0.006, -0.066, zz), (0.006, -comp, zz), r)
-        f = S.suave(f, S.capsula(L, (0.006, -comp, zz), (-0.016, -comp - 0.006, zz * 0.97), r * 0.95), 0.006)
-        d = S.suave(d, f, 0.0045)
-    t = S.capsula(L, (-0.006, -0.050, 0.034), (-0.004, -0.078, 0.070), 0.0185)
-    t = S.suave(t, S.capsula(L, (-0.004, -0.078, 0.070), (-0.010, -0.092, 0.075), 0.0165), 0.007)
-    d = S.suave(d, t, 0.010)
+    # mão fofinha: palma gordinha quase oval, dedos grossos e curtos com vincos suaves, polegar rechonchudo
+    d = S.elipsoide(L, (0.0, -0.066, 0.0), (0.040, 0.052, 0.054))
+    d = S.suave(d, S.caixa_red(L, np.array([0.0, -0.072, 0.0]), (0.034, 0.040, 0.046), 0.034), 0.02)
+    for zz, comp, r in [(-0.034, 0.110, 0.0185), (-0.0113, 0.118, 0.0200), (0.0113, 0.120, 0.0200), (0.034, 0.114, 0.0190)]:
+        f = S.capsula(L, (0.008, -0.074, zz), (0.006, -comp, zz), r)
+        f = S.suave(f, S.capsula(L, (0.006, -comp, zz), (-0.012, -comp - 0.004, zz * 0.96), r * 0.96), 0.010)
+        d = S.suave(d, f, 0.0085)
+    t = S.capsula(L, (-0.008, -0.052, 0.036), (-0.006, -0.076, 0.068), 0.023)
+    t = S.suave(t, S.esfera(L, (-0.010, -0.084, 0.072), 0.021), 0.012)
+    d = S.suave(d, t, 0.014)
     d = S.suave(d, S.capsula(L, (0.0, -0.030, 0.0), (0.0, 0.03, 0.0), 0.033), 0.014)
     return d * 1.55
 
@@ -344,7 +348,7 @@ def alcas(p):
         e = S.capsula(p, (0.12 * s, 0.40, 0.58), (0.17 * s, 0.22, 0.745), 0.022)
         e = S.suave(e, S.capsula(p, (0.17 * s, 0.22, 0.745), (0.20 * s, -0.12, 0.74), 0.022), 0.02)
         e = S.suave(e, S.capsula(p, (0.20 * s, -0.12, 0.74), (0.22 * s, -0.36, 0.50), 0.022), 0.02)
-        e = S.suave(e, S.capsula(p, (0.13 * s, 0.40, 0.22), (0.27 * s, 0.30, 0.30), 0.02), 0.02)   # alça de baixo
+        # (sem alça de baixo: ficava espetada para fora do casaco)
         d = e if isinstance(d, float) else np.minimum(d, e)
     # tira e fivela no meio da tampa
     d = np.minimum(d, S.caixa_red(p, (0, 0.604, 0.44), (0.028, 0.008, 0.10), 0.006))
@@ -379,7 +383,7 @@ peca_sdf("Barra", barra, (-0.47, -0.47, 0.08), (0.47, 0.47, 0.27), 0.0055, 2200,
 peca_sdf("Cinto", cinto, (-0.45, -0.45, 0.34), (0.45, 0.45, 0.43), 0.0035, 1600, "Couro_Escuro")
 o = peca_sdf("Bota.L", bota, (0.04, -0.44, -0.01), (0.36, 0.12, 0.30), 0.004, 1400, "Couro_Bota")
 espelha(o, "Bota.R")
-o = peca_sdf("Mao.L", mao, (0.30, -0.28, 0.05), (0.72, 0.18, 0.48), 0.0035, 1400, "Pele")
+o = peca_sdf("Mao.L", mao, (0.30, -0.28, 0.05), (0.72, 0.18, 0.48), 0.003, 2200, "Pele")
 espelha(o, "Mao.R")
 peca_sdf("Mochila", mochila, (-0.34, 0.36, 0.14), (0.34, 0.62, 0.70), 0.006, 2800, "Lona")
 peca_sdf("Mochila_Tampa", aba, (-0.25, 0.40, 0.30), (0.25, 0.63, 0.67), 0.004, 1200, "Lona")

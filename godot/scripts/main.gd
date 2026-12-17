@@ -455,7 +455,7 @@ func montar_gnomo() -> void:
 const GNOMO_CORES := {
 	"Feltro_Vermelho": ["feltro", Color8(196, 28, 30)], "Feltro_Marrom": ["feltro", Color8(104, 70, 46)],
 	"Feltro_Creme": ["feltro", Color8(200, 184, 152)], "La_Barba": ["la", Color8(222, 218, 212)],
-	"Pele": ["pele", Color8(240, 190, 166)], "Pele_Nariz": ["pele", Color8(236, 150, 138)], "Olho": ["olho", Color8(6, 6, 8)], "Brilho": ["brilho", Color8(255, 255, 255)],
+	"Pele": ["pele", Color8(238, 176, 146)], "Pele_Nariz": ["pele", Color8(236, 150, 138)], "Olho": ["olho", Color8(6, 6, 8)], "Brilho": ["brilho", Color8(255, 255, 255)],
 	"Couro_Bota": ["couro", Color8(98, 58, 36)], "Couro_Escuro": ["couro", Color8(70, 44, 30)], "Sola": ["couro", Color8(48, 34, 26)],
 	"Lona": ["lona", Color8(178, 160, 122)], "Couro_Alca": ["couro", Color8(112, 74, 46)],
 }
