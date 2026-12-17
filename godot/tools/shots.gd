@@ -125,10 +125,10 @@ func _init() -> void:
 			for k in 40: await process_frame
 			main.jump_q = true
 			for j in 6:
-				for k in 4: await process_frame
+				for k in 2: await process_frame
 				print("salto ", j, " no chão ", main.P.ground, " peso ", main.pose_salto.peso)
 				var ht2: Transform3D = main.hero.global_transform
-				cam.global_position = ht2.origin + ht2.basis * Vector3(3.0, 0.9, 0.3); cam.look_at(ht2.origin + Vector3(0, 0.8, 0)); cam.current = true
+				cam.global_position = ht2.origin + ht2.basis * Vector3(2.2, 0.8, 2.2); cam.look_at(ht2.origin + Vector3(0, 0.8, 0)); cam.current = true
 				await process_frame
 				root.get_viewport().get_texture().get_image().save_png("/tmp/shots/salto_%d.png" % j)
 			Input.action_release("move_forward"); Input.action_release("run")

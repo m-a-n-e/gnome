@@ -19,6 +19,9 @@ var pulo_andando := false
 var pose_salto: PoseSalto
 var chapeu: SpringBoneSimulator3D
 const CHAPEU_RIGIDEZ := 2.0
+const CHAPEU_VENTO := 0.35   # força do vento no chapéu durante o pulo
+var pos_ant := Vector3.ZERO
+var vento_chapeu := Vector3.ZERO
 const BARBA_RIGIDEZ := 10.0
 const BARBA_ANIM := 0.3   # quanto do balanço da barba que vem das animações fica (0 a 1)
 var troncos: Array = []  # [Vector2 posição, raio] para o gnomo não atravessar
@@ -469,11 +472,18 @@ func step(dt: float) -> void:
 		else:
 			P.y = ny
 	land_t -= dt
-	# pulo em movimento: pose de se jogar para a frente (sobre a animação parada)
+	# pulo em movimento: balança braços e pernas no ar (sobre a animação parada)
 	if not P.ground and pulo_andando:
 		play("Idle", 0.15)
 	var alvo_salto := 1.0 if (not P.ground and pulo_andando) else 0.0
 	pose_salto.peso += (alvo_salto - pose_salto.peso) * minf(1.0, dt * (9.0 if alvo_salto > 0.0 else 14.0))
+	pose_salto.fase += dt * PoseSalto.VEL
+	# no ar, o vento puxa a ponta do chapéu para trás do movimento o tempo todo; no chão, solta
+	var vel := Vector3(P.x - pos_ant.x, P.y - pos_ant.y, P.z - pos_ant.z) / maxf(dt, 0.001)
+	pos_ant = Vector3(P.x, P.y, P.z)
+	var vento := Vector3.ZERO if P.ground else -vel * CHAPEU_VENTO
+	vento_chapeu = vento_chapeu.lerp(vento, minf(1.0, dt * 10.0))
+	chapeu.external_force = vento_chapeu
 	if P.ground and (land_t <= 0 or len_ > 0):
 		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
 	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y
