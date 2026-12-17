@@ -80,12 +80,12 @@ def casaco(co):
 
 
 REGRAS = {
-    "Chapeu": chapeu, "Barba": barba, "Bigode": um("beard"), "Casaco": casaco,
+    "Chapeu": chapeu, "Barba": barba, "Bigode": um("beard"), "Casaco": um("body"),
     "Cabeca": chapeu, "Nariz": um("nose"), "Olho.L": um("eye.L"), "Olho.R": um("eye.R"), "Brilho.L": um("eye.L"), "Brilho.R": um("eye.R"),
-    "Punho.L": um("hand.L"), "Punho.R": um("hand.R"), "Mao.L": um("hand.L"), "Mao.R": um("hand.R"),
+    "Manga.L": um("hand.L"), "Manga.R": um("hand.R"), "Punho.L": um("hand.L"), "Punho.R": um("hand.R"), "Mao.L": um("hand.L"), "Mao.R": um("hand.R"),
     "Bota.L": um("foot.L"), "Bota.R": um("foot.R"),
     "Barra": um("body"), "Cinto": um("body"), "Mochila": um("body"), "Mochila_Tampa": um("body"),
-    "Mochila_Alcas": um("body"), "Corpo": casaco,
+    "Mochila_Alcas": um("body"), "Corpo": um("body"),
 }
 
 for nome, fn in REGRAS.items():

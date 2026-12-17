@@ -236,15 +236,26 @@ def casaco(p):
     rr = np.sqrt(x ** 2 + (y / 0.97) ** 2)
     d = np.maximum(rr - R, np.maximum(0.175 - z, z - 0.80))
     d = d * 0.92
-    # mangas
+    # (as mangas são peças separadas: Manga.L/R; assim o braço gira sem esticar o casaco)
+    # ombro levemente arredondado onde a manga encaixa
     for s in (1, -1):
-        a = OMBRO * [s, 1, 1]; b = PULSO * [s, 1, 1]
-        d = S.suave(d, S.capsula_cone(p, a, b, 0.115, 0.088), 0.06)
+        d = S.suave(d, S.esfera(p, (0.26 * s, 0.01, 0.62), 0.10), 0.05)
     # costura na barra
     d = d + 0.003 * np.exp(-((z - 0.215) / 0.004) ** 2)
     # dobras suaves do feltro
     d = d + 0.006 * S.ruido3(p, 7.0, 11)
     return d
+
+
+def manga(p):
+    # manga do casaco: tubo de feltro que afina do ombro ao pulso, com o topo enfiado no ombro do casaco
+    topo = np.array([0.255, 0.01, 0.645])
+    d = S.capsula_cone(p, topo, PULSO, 0.112, 0.088)
+    d = S.suave(d, S.esfera(p, topo, 0.105), 0.03)
+    # dobras suaves do feltro no cotovelo
+    meio = (topo + PULSO) / 2
+    d = d + 0.004 * np.exp(-np.sum((p - meio) ** 2, -1) / 0.004) * np.sin(p[..., 2] * 140)
+    return d + 0.004 * S.ruido3(p, 9.0, 13)
 
 
 def punho(p):
@@ -345,7 +356,6 @@ def corpo(p):
     rr = np.sqrt(x ** 2 + y ** 2)
     d = np.maximum(rr - (raio_casaco(z) - 0.03), np.maximum(0.12 - z, z - 0.78))
     for s in (1, -1):
-        d = S.suave(d, S.capsula(p, OMBRO * [s, 1, 1], PULSO * [s, 1, 1], 0.07), 0.04)
         d = S.suave(d, S.capsula(p, (0.2 * s, -0.05, 0.2), (0.2 * s, -0.05, 0.08), 0.07), 0.04)
     return d * 0.9
 
@@ -360,6 +370,8 @@ peca_sdf("Brilho.R", lambda q: brilho(q, -1.0), (-0.30, -0.47, 0.76), (-0.12, -0
 peca_sdf("Barba", barba, (-0.52, -0.72, 0.02), (0.52, -0.12, 0.84), 0.0055, 7000, "La_Barba")
 peca_sdf("Bigode", bigode, (-0.36, -0.66, 0.50), (0.36, -0.34, 0.78), 0.0035, 1600, "La_Barba")
 peca_sdf("Casaco", casaco, (-0.62, -0.48, 0.15), (0.62, 0.48, 0.84), 0.0065, 6000, "Feltro_Marrom")
+o = peca_sdf("Manga.L", manga, (0.10, -0.16, 0.28), (0.60, 0.16, 0.80), 0.0045, 1600, "Feltro_Marrom")
+espelha(o, "Manga.R")
 o = peca_sdf("Punho.L", punho, (0.33, -0.16, 0.28), (0.60, 0.10, 0.52), 0.003, 700, "Feltro_Creme")
 espelha(o, "Punho.R")
 peca_sdf("Barra", barra, (-0.47, -0.47, 0.08), (0.47, 0.47, 0.27), 0.0055, 2200, "Feltro_Creme")

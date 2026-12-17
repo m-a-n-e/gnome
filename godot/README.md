@@ -40,6 +40,6 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 
 ## Gnomo de feltro (modelado do zero no Blender)
 - Fonte em `arte/gnomo/` (pasta ignorada pelo Godot): `gnomo.blend` (malhas, rig e animações), `modelar.py` (peças por campos de distância + retopologia em quads com Quadriflow; chapéu por revolução), `materiais.py` (feltro, lã, pele, couro, lona em Cycles), `rigar.py` (corrente da barba e pesos), `exportar.py` (gera `assets/gnome/gnomo_feltro.glb`) e `render.py` (render de 3 vistas em fundo branco, `render.png`). Rodam com o módulo `bpy` (Blender 5.3) em Python 3.13.
-- Peças separadas (cada uma uma malha, para trocar roupa): Chapeu, Cabeca, Nariz, Olho.L/R, Barba, Bigode, Casaco, Punho.L/R, Cinto, Barra, Bota.L/R, Mao.L/R, Mochila, Mochila_Tampa, Mochila_Alcas e Corpo (corpo-base por baixo das roupas, escondido no jogo).
+- Peças separadas (cada uma uma malha, para trocar roupa): Chapeu, Cabeca, Nariz, Olho.L/R, Brilho.L/R, Barba, Bigode, Casaco, Manga.L/R, Punho.L/R, Cinto, Barra, Bota.L/R, Mao.L/R, Mochila, Mochila_Tampa, Mochila_Alcas e Corpo (corpo-base por baixo das roupas, escondido no jogo).
 - Esqueleto: os mesmos ossos do gnomo anterior (root, body, beard + beard.1-3, eye.L/R, hand.L/R, hat1-3, nose, foot.L/R) e as mesmas animações (Idle, Walk, Jump), então molas da barba/chapéu, corpo molinho e pulo continuam funcionando.
 - No jogo, `materiais_gnomo()` troca os materiais do Blender por equivalentes do Godot, pelo nome do material.
