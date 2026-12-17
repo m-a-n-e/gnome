@@ -17,6 +17,10 @@ var chao_mat: ShaderMaterial
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
 var pulo_andando := false
+var prep_t := 0.0
+const PREP_T := 0.11            # antecipação do pulo (s): curta para o controle continuar rápido
+const SALTO_PREP_DUR := 5.0 / 24.0
+const SALTO_QUEDA_DUR := 12.0 / 24.0
 var pose_salto: PoseSalto
 var corpo_mole: CorpoMole
 var mole_e := 0.0; var mole_ev := 0.0          # estica/achata e sua velocidade
@@ -394,7 +398,7 @@ func montar_gnomo() -> void:
 	var gn: Node3D = (load("res://assets/gnome/gnomo_feltro.glb") as PackedScene).instantiate()
 	hero.add_child(gn)
 	ap = gn.find_child("AnimationPlayer", true, false)
-	for n in ["Idle", "Walk"]:
+	for n in ["Idle", "Walk", "SaltoAr"]:
 		ap.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	# "NoAr": a caminhada sem os pulinhos (sem subir o corpo e sem esticar/achatar), para o pulo em movimento
 	var noar: Animation = ap.get_animation("Walk").duplicate(true)
@@ -627,13 +631,19 @@ func step(dt: float) -> void:
 		var np := tronco_empurra(Vector2(P.x + vx * sp, P.z + vz * sp)).limit_length(Terreno.LIMITE)
 		P.x = np.x; P.z = np.y
 		P.face = turn(P.face, atan2(vx, vz), minf(1.0, dt * 14.0))
-	if jump_q and P.ground:
-		# pulando em movimento, as pernas seguem andando/correndo no ar; parado, usa a animação de pulo
-		pulo_andando = len_ > 0
-		P.vy = VJ; P.ground = false; land_t = 0.0
-		mole_ev += 2.6   # estica ao sair do chão
-		if not pulo_andando: play("Jump", 0.05, 0.9, 0.32)
+	# pulo em 3 tempos: antecipação (agacha, braços para trás) -> no ar (pernas dobradas, braços
+	# abertos balançando) -> aterrissagem (impacto e recuperação). As animações vêm do Blender.
+	if jump_q and P.ground and prep_t <= 0.0:
+		prep_t = PREP_T; land_t = 0.0
+		play("SaltoPrep", 0.05, SALTO_PREP_DUR / PREP_T, 0.0)
 	jump_q = false
+	if prep_t > 0.0:
+		prep_t -= dt
+		if prep_t <= 0.0:
+			pulo_andando = len_ > 0
+			P.vy = VJ; P.ground = false
+			mole_ev += 1.2   # estica um pouco ao sair do chão
+			play("SaltoAr", 0.07, 1.25 if run else 1.0, 0.0)
 	var g := Terreno.h(P.x, P.z)
 	if P.ground and P.y - g <= 0.35:
 		P.y = g
@@ -641,18 +651,19 @@ func step(dt: float) -> void:
 		P.ground = false; P.vy -= G * dt
 		var ny: float = P.y + P.vy * dt
 		if P.vy <= 0 and ny <= g:
-			mole_ev -= 2.4 + absf(P.vy) * 0.25   # achata ao cair
-			P.y = g; P.vy = 0.0; P.ground = true; var foi_andando := pulo_andando; pulo_andando = false
-			if not foi_andando and len_ == 0: play("Jump", 0.03, 1.3, 1.0); land_t = 0.22
+			mole_ev -= 1.0 + absf(P.vy) * 0.08   # achata um pouco ao cair (o resto é a animação)
+			P.y = g; P.vy = 0.0; P.ground = true; pulo_andando = false
+			# aterrissagem: parado, ela toda (agacha, repica e volta); andando, só o impacto e segue andando
+			if len_ > 0: play("SaltoQueda", 0.03, 1.9, 0.0); land_t = 0.17
+			else: play("SaltoQueda", 0.03, 1.0, 0.0); land_t = SALTO_QUEDA_DUR - 0.08
 			pisada(0.9, 7.0)   # ao cair, a grama em volta abaixa de uma vez
 		else:
 			P.y = ny
 	land_t -= dt
-	# pulo em movimento: braços e pernas balançam como na caminhada, sem os pulinhos, e abrem um pouco
-	if not P.ground and pulo_andando:
-		play("NoAr", 0.12, 1.5 if run else 1.0)
-	var alvo_salto := 1.0 if (not P.ground and pulo_andando) else 0.0
-	pose_salto.peso += (alvo_salto - pose_salto.peso) * minf(1.0, dt * (9.0 if alvo_salto > 0.0 else 14.0))
+	# caindo de um barranco (sem pular) também usa a pose de no ar
+	if not P.ground and prep_t <= 0.0 and cur_anim != "SaltoAr" and P.vy < -2.0:
+		play("SaltoAr", 0.15)
+	pose_salto.peso = 0.0
 	# no ar, o vento puxa a ponta do chapéu para trás do movimento o tempo todo; no chão, solta
 	var vel := Vector3(P.x - pos_ant.x, P.y - pos_ant.y, P.z - pos_ant.z) / maxf(dt, 0.001)
 	pos_ant = Vector3(P.x, P.y, P.z)
@@ -663,7 +674,7 @@ func step(dt: float) -> void:
 	var alvo_e := 0.0 if P.ground else clampf(absf(P.vy) * 0.022, 0.0, 0.16)
 	mole_ev += (170.0 * (alvo_e - mole_e) - 9.0 * mole_ev) * dt
 	mole_e += mole_ev * dt
-	var alvo_i := Vector2(0.0, 0.12 if (not P.ground and pulo_andando) else 0.0)
+	var alvo_i := Vector2.ZERO
 	# a inércia deixa o topo para trás: acelerando para a frente inclina para trás, freando vai para a frente,
 	# virando tomba para fora da curva
 	var empurra := Vector2(loc.x, -loc.z).limit_length(60.0) * 0.9
@@ -674,7 +685,7 @@ func step(dt: float) -> void:
 	var vento := Vector3.ZERO if P.ground else -vel * CHAPEU_VENTO
 	vento_chapeu = vento_chapeu.lerp(vento, minf(1.0, dt * 10.0))
 	chapeu.external_force = vento_chapeu
-	if P.ground and (land_t <= 0 or len_ > 0):
+	if P.ground and prep_t <= 0.0 and land_t <= 0:
 		play("Walk" if len_ > 0 else "Idle", 0.12, (1.5 if run else 1.0) if len_ > 0 else 1.0)
 	shown = shown + (P.y - shown) * minf(1.0, dt * 18.0) if P.ground else P.y
 	hero.global_transform = Transform3D(Basis(Vector3.UP, P.face), Vector3(P.x, shown, P.z))

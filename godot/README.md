@@ -43,3 +43,11 @@ A barba é uma malha separada ("Barba") dentro de `assets/gnome/gnomo.glb`, gera
 - Peças separadas (cada uma uma malha, para trocar roupa): Chapeu, Cabeca, Nariz, Olho.L/R, Brilho.L/R, Barba, Bigode, Casaco, Manga.L/R, Punho.L/R, Cinto, Barra, Bota.L/R, Mao.L/R, Mochila, Mochila_Tampa, Mochila_Alcas e Corpo (corpo-base por baixo das roupas, escondido no jogo).
 - Esqueleto: os mesmos ossos do gnomo anterior (root, body, beard + beard.1-3, eye.L/R, hand.L/R, hat1-3, nose, foot.L/R) e as mesmas animações (Idle, Walk, Jump), então molas da barba/chapéu, corpo molinho e pulo continuam funcionando.
 - No jogo, `materiais_gnomo()` troca os materiais do Blender por equivalentes do Godot, pelo nome do material.
+
+### Pulo do gnomo de feltro
+`arte/gnomo/animar_pulo.py` cria três ações no rig (rodar depois de `rigar.py`, antes de `exportar.py`):
+- **SaltoPrep** (antecipação): joelhos/corpo agacham, tronco inclina, braços vão para trás.
+- **SaltoAr** (loop no ar): pernas dobradas com pés se mexendo independentes, braços abertos balançando, tronco levemente inclinado.
+- **SaltoQueda** (aterrissagem): impacto achatando o corpo, braços acompanham, pequeno repique e volta ao repouso.
+
+No jogo (`main.gd`) o pulo espera ~0,11 s de antecipação antes de sair do chão; ao cair, parado toca a aterrissagem inteira, andando/correndo só o impacto e segue a caminhada. Cair de um barranco também usa a pose de no ar.

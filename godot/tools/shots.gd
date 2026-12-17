@@ -248,6 +248,32 @@ func _init() -> void:
 					cam.look_at(ht * Vector3(0, 0.25 if perto else 0.75, 0))
 					for k in 3: await process_frame
 					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/b_%s_%s_%02d.png" % [nm, ps.get_slice(":", 1), j]); j += 1
+	elif sc == "salto":
+		# pulo filmado em passos fixos de 1/30 s (parado e depois correndo), visto de lado, sem grama
+		for m in main.find_children("*", "MultiMeshInstance3D", true, false): m.visible = false
+		DirAccess.make_dir_recursive_absolute("/tmp/shots")
+		main.pronto = false
+		var ap: AnimationPlayer = main.ap
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 38; cam.current = true
+		var dt := 1.0 / 30.0
+		for modo in ["parado", "correndo"]:
+			if modo == "correndo":
+				Input.action_press("move_forward"); Input.action_press("run")
+				for k in 30: main.step(dt); ap.advance(dt)
+			main.jump_q = true
+			for k in 48:
+				main.step(dt); ap.advance(dt)
+				if k % 3 == 0:
+					var ht: Transform3D = main.hero.global_transform
+					cam.global_position = ht.origin + ht.basis * Vector3(3.4, 1.0, 0.6) + Vector3(0, 0, 0)
+					cam.global_position.y = main.P.y + 1.0
+					cam.look_at(Vector3(ht.origin.x, main.P.y + 0.75, ht.origin.z))
+					await process_frame; await process_frame
+					root.get_viewport().get_texture().get_image().save_png("/tmp/shots/salto_%s_%02d.png" % [modo, k / 3])
+					print("salto %s t=%.2f anim=%s chão=%s y=%.2f" % [modo, k * dt, main.cur_anim, main.P.ground, main.P.y])
+			Input.action_release("move_forward"); Input.action_release("run")
+			for k in 30: main.step(dt); ap.advance(dt)
 	elif sc == "topo":
 		walk_to(0.0, -5.0, 4.0)
 		main.out_yaw = 0.0; main.out_pitch = 1.1; main.out_dist = 6.0; main.cam_ds = 6.0; await shot("topo")
