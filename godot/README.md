@@ -101,3 +101,9 @@ Os troncos das árvores usam as madeiras da casa: **metade** com a madeira dos p
 - **Tecidos do interior** (`gerar_texturas_casa.py`): tapete trançado redondo, colcha de retalhos costurada (com dobra) e linho no colchão, travesseiro e vela; cama com cabeceira de tábuas.
 - `shaders/casa.gdshader` desenha os dois lados das peças (nada some visto por trás) e usa a cor do vértice para dar um tom a cada pedra.
 
+### Câmera dentro da casa (vista em corte)
+Uma câmera orbital dentro de um cômodo de 3,6 × 4 m fica sempre apertada (encosta na parede, olha de cima, o gnomo some). Por isso, quando o gnomo entra, a casa vira uma **casa de bonecas**: a câmera fica do lado de fora, um pouco mais alta e mais perto (`view()`, `casa_corte` 0→1 suave), sem bater na casa, e o **telhado** (tudo acima de ~3 m) e as **paredes do lado da câmera** somem em pontilhado (`cortado()` em `shaders/casa.gdshader` e `shaders/vidro.gdshader`, ligado por peça em `montar_casa()`: 1 = some por cima e do lado da câmera, 2 = só por cima, como a lareira; piso, móveis, alicerce, degraus e lenheiro nunca somem). Cada peça que some tem um gêmeo "só sombra" com o material inteiro, então a casa continua fazendo sombra e o interior não fica estourado de sol. Ao sair, tudo volta.
+
+### Porta
+Abre **para dentro** (`PORTA_ABRE`) e a folha é um obstáculo onde estiver (`porta_empurra()`): fechada tranca a entrada; aberta, o gnomo não atravessa a folha por nenhum dos lados.
+

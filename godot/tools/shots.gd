@@ -247,6 +247,58 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "casa3":
+		var ct: Transform3D = main.casa.global_transform
+		main.pronto = false
+		main.hora = 11.0; main.ciclo()
+		var pt := ct * Vector3(-0.55, 0, 4.0)
+		main.P.x = pt.x; main.P.z = pt.z; main.P.y = main.chao(pt.x, pt.z); main.shown = main.P.y
+		main.casa_porta_aberta = true
+		for k in 80: main.casa_atualiza(0.03)
+		# porta aberta: anda reto contra a folha (por dentro, perto da dobradiça) e vê se passa
+		var folha_a: Vector3 = main.casa_porta.global_position
+		var folha_dir: Vector3 = main.casa_porta.global_basis.x
+		var meio := folha_a + folha_dir * 0.6
+		var normal := Vector3(-folha_dir.z, 0, folha_dir.x)
+		for lado in [1.0, -1.0]:
+			var ini: Vector3 = meio + normal * 1.0 * lado
+			var fim: Vector3 = meio - normal * 1.0 * lado
+			main.P.x = ini.x; main.P.z = ini.z
+			for k in 60:
+				var d := Vector2(fim.x - main.P.x, fim.z - main.P.z)
+				if d.length() < 0.05: break
+				var np: Vector2 = main.caixa_empurra(Vector2(main.P.x, main.P.z) + d.normalized() * 0.05, 0.35)
+				main.P.x = np.x; main.P.z = np.y
+			var lado_final := signf((Vector3(main.P.x, 0, main.P.z) - meio).dot(normal))
+			print("porta aberta, andando do lado ", lado, ": ", "ATRAVESSOU" if lado_final != lado else "bloqueado (ok)")
+		# entra na casa
+		main.P.x = pt.x; main.P.z = pt.z
+		var alvo := ct * Vector3(0.2, 0, 0.3)
+		for k in 200:
+			var d := Vector2(alvo.x - main.P.x, alvo.z - main.P.z)
+			if d.length() < 0.15: break
+			var np: Vector2 = main.caixa_empurra(Vector2(main.P.x, main.P.z) + d.normalized() * 0.05, 0.35)
+			main.P.x = np.x; main.P.z = np.y; main.P.face = atan2(d.x, d.y)
+			main.P.y = main.chao(main.P.x, main.P.z); main.shown = main.P.y
+		print("gnomo em ", main.casa_inv * Vector3(main.P.x, 0, main.P.z))
+		for k in 60: main.casa_atualiza(0.03)
+		print("corte ", main.casa_corte)
+		for mi in main.casa.find_children("*", "MeshInstance3D", true, false):
+			var tipos := []
+			for i in mi.mesh.get_surface_count():
+				var m = mi.get_surface_override_material(i)
+				tipos.append(m.get_shader_parameter("cortavel") if m is ShaderMaterial else "-")
+			print("  ", mi.name, " sombra=", mi.cast_shadow, " cortavel=", tipos)
+		sim(0.2)
+		var j := 0
+		for yaw in [0.3, 1.9, 3.5, 5.0]:
+			main.out_yaw = atan2(ct.basis.z.x, ct.basis.z.z) + yaw; main.out_pitch = 0.3; main.out_dist = 6.0; main.cam_ds = 6.0
+			for k in 40: main.view()
+			for k in 3: await process_frame
+			root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c3_%d.png" % j); j += 1
+		main.hora = 22.5; main.ciclo(); main.view()
+		for k in 3: await process_frame
+		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/c3_noite.png")
 	elif sc == "casa2":
 		var ct: Transform3D = main.casa.global_transform
 		var cam := Camera3D.new(); main.add_child(cam); cam.fov = 55; cam.current = true

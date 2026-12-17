@@ -299,6 +299,19 @@ func montar_casa() -> void:
 		"tex_normal2": T.call("madeira2_normal"), "uv_esc2": Vector2(0.5, 0.5), "tom2": Vector3(1, 1, 1), "gira2": true})
 	var lenha_queimada: ShaderMaterial = lenha_mat.duplicate(); lenha_queimada.set_shader_parameter("tom2", Vector3(0.35, 0.3, 0.28))
 	var vidro := ShaderMaterial.new(); vidro.shader = load("res://shaders/vidro.gdshader")
+	# vista em corte: 1 = some por cima das paredes e do lado da câmera; 2 = só por cima (lareira)
+	var nao_corta := ["Interior", "Tapete", "Cama", "Colchao", "Colcha", "Alicerce", "Degraus", "Lenheiro", "Lenha", "Lenha_Solta",
+		"Barril", "Fogo", "Brasas", "Lenha_Lareira", "Vela", "Vela_Chama"]
+	var so_alto := ["Lareira", "Lareira_Enfeites"]
+	var cache_corte := {}
+	var corta_mat := func(m: Material, tipo: int) -> Material:
+		if not (m is ShaderMaterial): return m
+		var chave := "%d|%d" % [m.get_instance_id(), tipo]
+		if not cache_corte.has(chave):
+			var c: ShaderMaterial = m.duplicate()
+			c.set_shader_parameter("cortavel", tipo); cache_corte[chave] = c; casa_mats_corte.append(c)
+			if m in casa_mats: casa_mats.append(c)
+		return cache_corte[chave]
 	for mi in casa.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
@@ -311,6 +324,19 @@ func montar_casa() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # a luz passa pelo vidro
 		else:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED   # paredes seguram a luz de dentro
+		var tipo := 0 if String(mi.name) in nao_corta else (2 if String(mi.name) in so_alto else 1)
+		if tipo > 0:
+			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				# gêmeo só de sombra com os materiais inteiros: a casa continua fazendo sombra mesmo cortada
+				var g := MeshInstance3D.new(); g.mesh = mi.mesh; g.name = String(mi.name) + "_Sombra"
+				for i in mesh.get_surface_count(): g.set_surface_override_material(i, mi.get_surface_override_material(i))
+				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				mi.add_child(g)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for i in mesh.get_surface_count():
+				var om: Material = mi.get_surface_override_material(i)
+				if om == vidro: mi.set_surface_override_material(i, corta_mat.call(vidro, tipo))
+				elif om: mi.set_surface_override_material(i, corta_mat.call(om, tipo))
 	casa_porta = casa.find_child("Porta", true, false)
 	# barril e toras soltas: se o chão embaixo deles for mais baixo que a base da casa, descem até ele
 	for nome in ["Barril", "Lenha_Solta"]:
@@ -381,7 +407,6 @@ func montar_casa() -> void:
 	C.call(0.0, -2.27, 2.3, 0.24, 9.0)                         # parede do fundo
 	C.call(-1.71, 2.27, 0.56, 0.24, 9.0)                       # frente: à esquerda da porta
 	C.call(1.12, 2.27, 1.07, 0.24, 9.0)                        # frente: à direita da porta
-	C.call(-0.55, 2.27, 0.6, 0.12, 3.2, "porta")               # a porta fechada
 	C.call(-0.75, 0.6, 0.42, 0.42, 1.2)                        # mesa
 	C.call(-1.27, -1.01, 0.5, 0.96, 1.0)                       # cama
 	C.call(1.52, -1.1, 0.33, 0.92, 9.0)                        # lareira
@@ -395,6 +420,10 @@ func montar_casa() -> void:
 
 var casa_inv := Transform3D()
 var casa_porta_aberta := false
+var casa_corte := 0.0            # 0 fora, 1 dentro (vista em corte)
+var casa_mats_corte: Array = []  # materiais das peças que somem na vista em corte
+const PORTA_ABRE := 1.6          # quanto a porta gira (para dentro), em radianos
+const PORTA_LARG := 1.16
 const CASA_DEGRAUS := [[-0.77, 3.23, 0.5, -0.04], [-0.31, 3.27, 0.5, -0.04], [-0.55, 2.97, 0.5, 0.2], [-0.55, 2.75, 0.42, 0.42]]
 
 func chao(x: float, z: float) -> float:
@@ -420,16 +449,48 @@ func casa_atualiza(dt: float) -> void:
 	# a porta abre (para dentro) quando o gnomo chega perto dela, e fecha quando ele vai embora
 	var alvo := 1.75 if casa_porta_aberta else 0.0
 	casa_porta_ang = move_toward(casa_porta_ang, alvo, dt * 1.5)
+	# entrou na casa? liga a vista em corte aos poucos
+	var lp := casa_inv * Vector3(P.x, 0, P.z)
+	var dentro := absf(lp.x) < 1.84 and absf(lp.z) < 2.04
+	casa_corte = move_toward(casa_corte, 1.0 if dentro else 0.0, dt * 2.2)
 	if ui_porta: ui_porta.visible = perto_da_porta(); ui_porta.text = "E  " + ("fechar a porta" if casa_porta_aberta else "abrir a porta")
 	var e := casa_porta_ang / 1.75
-	casa_porta.rotation.y = -1.75 * (e * e * (3.0 - 2.0 * e))
+	casa_porta.rotation.y = PORTA_ABRE * (e * e * (3.0 - 2.0 * e))   # abre para dentro
 	# lareira tremulando; à noite as luzes de dentro ficam mais fortes
 	var t := Time.get_ticks_msec() / 1000.0
 	for l in casa_luzes:
 		var pisca := 0.88 + 0.08 * sin(t * 11.0) * sin(t * 6.3 + 1.0) + 0.04 * sin(t * 23.0)
 		(l[0] as OmniLight3D).light_energy = float(l[1]) * pisca * lerpf(0.75, 1.6, noite_k)
 
+func porta_empurra(p: Vector2, folga: float) -> Vector2:
+	# a folha da porta (fechada, abrindo ou aberta) é um obstáculo onde ela estiver
+	if casa_porta == null: return p
+	var a := Vector2(casa_porta.global_position.x, casa_porta.global_position.z)
+	var dx := casa_porta.global_basis.x
+	var b := a + Vector2(dx.x, dx.z).normalized() * PORTA_LARG
+	var ab := b - a
+	var tq := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	var q := a + ab * tq
+	var d := p - q
+	var r := folga + 0.05
+	if d.length() < r:
+		var n := d.normalized() if d.length() > 0.001 else Vector2(-ab.y, ab.x).normalized()
+		p = q + n * r
+	return p
+
+func casa_corte_atualiza(cam_pos: Vector3) -> void:
+	# telhado (acima das paredes) e as paredes do lado da câmera somem em pontilhado quando o gnomo está dentro
+	if casa == null: return
+	var c := casa.global_position
+	var d := Vector2(cam_pos.x - c.x, cam_pos.z - c.z)
+	d = d.normalized() if d.length() > 0.01 else Vector2(0, 1)
+	for m in casa_mats_corte:
+		(m as ShaderMaterial).set_shader_parameter("corte", casa_corte)
+		(m as ShaderMaterial).set_shader_parameter("corte_centro", c)
+		(m as ShaderMaterial).set_shader_parameter("corte_dir", d)
+
 func caixa_empurra(p: Vector2, folga: float) -> Vector2:
+	p = porta_empurra(p, folga)
 	for c in caixas:
 		if c[4] == "porta" and casa_porta_ang > 0.9: continue   # porta aberta: dá para passar
 		var tl: Transform3D = c[0]; var meia: Vector2 = c[1]
@@ -1316,9 +1377,13 @@ func atualizar_rastro(dt: float) -> void:
 
 # ================= câmera =================
 func view() -> void:
-	var t := Vector3(hero.global_position.x, shown + 1.25, hero.global_position.z)
-	var dist: float = out_dist
-	var dir := Vector3(sin(out_yaw) * cos(out_pitch), sin(out_pitch), cos(out_yaw) * cos(out_pitch))
+	# dentro da casa (casa_corte 0..1): vista em corte, como casa de bonecas. A câmera fica do lado de fora,
+	# um pouco mais alta e mais perto, sem bater na casa; o telhado e as paredes do lado dela somem.
+	var kc := casa_corte
+	var t := Vector3(hero.global_position.x, shown + lerpf(1.25, 0.85, kc), hero.global_position.z)
+	var dist: float = lerpf(out_dist, clampf(out_dist, 5.0, 7.5), kc)
+	var pit_base := lerpf(out_pitch, maxf(out_pitch, 0.68), kc)
+	var dir := Vector3(sin(out_yaw) * cos(pit_base), sin(pit_base), cos(out_yaw) * cos(pit_base))
 	# não deixa a câmera entrar no morro
 	# não deixa a câmera entrar no morro, nos troncos, nos cogumelos grandes nem no paredão; para um pouco
 	# antes do obstáculo. Se ficar muito perto, sobe para olhar por cima do gnomo.
@@ -1326,7 +1391,7 @@ func view() -> void:
 		var dl := 0.3
 		while dl < ate:
 			var p := t + dd * dl
-			if p.y < chao(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p) or bate_caixa(p):
+			if p.y < chao(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p) or (kc < 0.5 and bate_caixa(p)):
 				return maxf(dl - 0.3, 0.3)
 			dl += 0.1
 		return ate
@@ -1337,7 +1402,7 @@ func view() -> void:
 	var dirf := func(yaw: float, pit: float) -> Vector3:
 		return Vector3(sin(yaw) * cos(pit), sin(pit), cos(yaw) * cos(pit))
 	var gira_alvo := 0.0; var sobe_alvo := 0.0
-	if livre.call(dirf.call(out_yaw + cam_gira, out_pitch + cam_sobe), dist) < quer:
+	if livre.call(dirf.call(out_yaw + cam_gira, pit_base + cam_sobe), dist) < quer:
 		var melhor := -1.0
 		var achou := false
 		for k in range(1, 9):
@@ -1346,25 +1411,26 @@ func view() -> void:
 				var sg: float = sinal * (1.0 if cam_gira >= 0.0 else -1.0)
 				for sp in [0.0, 0.35]:
 					var g := sg * 0.18 * k
-					var h2: float = livre.call(dirf.call(out_yaw + g, minf(out_pitch + sp, 1.2)), dist)
+					var h2: float = livre.call(dirf.call(out_yaw + g, minf(pit_base + sp, 1.2)), dist)
 					if h2 > melhor + 0.2: melhor = h2; gira_alvo = g; sobe_alvo = sp
 					if h2 >= quer: achou = true; break
 				if achou: break
 			if achou: break
 	elif absf(cam_gira) > 0.01:
 		# o caminho está livre: só volta ao normal se a posição sem desvio também estiver livre
-		if livre.call(dirf.call(out_yaw, out_pitch), dist) < quer:
+		if livre.call(dirf.call(out_yaw, pit_base), dist) < quer:
 			gira_alvo = cam_gira; sobe_alvo = cam_sobe
 	var kf := minf(1.0, get_process_delta_time() * 4.0)
 	cam_gira += (gira_alvo - cam_gira) * kf
 	cam_sobe += (sobe_alvo - cam_sobe) * kf
-	dir = dirf.call(out_yaw + cam_gira, out_pitch + cam_sobe)
+	dir = dirf.call(out_yaw + cam_gira, pit_base + cam_sobe)
 	var hit: float = livre.call(dir, dist)
 	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, get_process_delta_time() * 2.2)
 	var pos := t + dir * minf(dist, cam_ds)
 	pos.y = maxf(pos.y, chao(pos.x, pos.z) + 0.35)
 	cam.global_position = pos
 	cam.look_at(t, Vector3.UP)
+	casa_corte_atualiza(pos)
 	# a grama e o chão acompanham o gnomo
 	for gr in grama:
 		var s: float = gr.passo

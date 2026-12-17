@@ -240,6 +240,10 @@ def recorta(ob, cortadores):
     bpy.context.view_layer.objects.active = ob
     with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
         for md in list(ob.modifiers): bpy.ops.object.modifier_apply(modifier=md.name)
+    # as faces novas do recorte herdam o material do cortador: tudo volta a ser o material da parede
+    mat_parede = ob.data.materials[0]
+    ob.data.materials.clear(); ob.data.materials.append(mat_parede)
+    for p in ob.data.polygons: p.material_index = 0
 
 def cortador(pts2d, y0, y1):
     ob = objeto_bm("_corte", poligono_extrudado(pts2d, y1 - y0, y0), "_x")

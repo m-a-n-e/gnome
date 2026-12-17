@@ -28,6 +28,22 @@ uniform vec4 cor_meio : source_color = vec4(0.345, 0.722, 0.361, 1.0);
 uniform vec4 cor_ponta : source_color = vec4(0.651, 0.882, 0.518, 1.0);
 uniform vec4 cor_seca : source_color = vec4(0.725, 0.902, 0.561, 1.0);
 
+
+// vista em corte (gnomo dentro da casa): 1 = some por cima das paredes e do lado da câmera; 2 = só por cima
+uniform int cortavel = 0;
+uniform float corte = 0.0;
+uniform vec3 corte_centro = vec3(0.0);
+uniform vec2 corte_dir = vec2(0.0, 1.0);
+bool cortado(vec3 w, vec2 frag) {
+	if (cortavel == 0 || corte <= 0.0) return false;
+	float alto = smoothstep(corte_centro.y + 3.0, corte_centro.y + 3.25, w.y);
+	float lado = 0.0;
+	if (cortavel == 1) lado = smoothstep(0.85, 1.25, dot(w.xz - corte_centro.xz, corte_dir)) * smoothstep(corte_centro.y + 0.55, corte_centro.y + 0.75, w.y);
+	float k = max(alto, lado) * corte;
+	const vec3 mg = vec3(0.06711056, 0.00583715, 52.9829189);
+	return k > 0.0 && k >= fract(mg.z * fract(dot(frag, mg.xy)));
+}
+
 varying vec3 v_w;
 varying vec3 v_nw;
 
@@ -48,6 +64,7 @@ void fragment() {
 	const vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
 	float perto = 1.0 - smoothstep(0.35, 1.1, -VERTEX.z);
 	if (perto > 0.0 && perto >= fract(magic.z * fract(dot(FRAGCOORD.xy, magic.xy)))) discard;
+	if (cortado(v_w, FRAGCOORD.xy)) discard;
 
 	vec3 nw = normalize(v_nw);
 	vec3 alb = tom; vec3 nm = vec3(0.5, 0.5, 1.0); float rough = aspereza; float escurece = 1.0;
