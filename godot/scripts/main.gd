@@ -15,6 +15,8 @@ var ap: AnimationPlayer
 var cur_anim := ""
 var chao_mat: ShaderMaterial
 var paredao_mats: Array = []
+var cam_sobe := 0.0   # quanto a câmera subiu para fugir de um obstáculo perto do gnomo
+var cam_gira := 0.0   # quanto ela girou para o lado para contornar o obstáculo
 var cogumelo_malhas: Array = []
 var grama: Array = []   # [{mi, mat, passo}]
 var barba: SpringBoneSimulator3D
@@ -707,6 +709,10 @@ func materiais_gnomo() -> Dictionary:
 	for nome in GNOMO_CORES:
 		var tipo: String = GNOMO_CORES[nome][0]; var cor: Color = GNOMO_CORES[nome][1]
 		var m := StandardMaterial3D.new(); m.resource_name = nome
+		# se a câmera chegar muito perto (encostada numa árvore, por exemplo), o gnomo some em pontilhado
+		# em vez de a câmera aparecer dentro do chapéu
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+		m.distance_fade_min_distance = 0.7; m.distance_fade_max_distance = 1.5
 		m.albedo_color = cor
 		match tipo:
 			"feltro":
@@ -1055,13 +1061,46 @@ func view() -> void:
 	var dist: float = out_dist
 	var dir := Vector3(sin(out_yaw) * cos(out_pitch), sin(out_pitch), cos(out_yaw) * cos(out_pitch))
 	# não deixa a câmera entrar no morro
-	var hit := dist
-	var d := 0.4
-	while d < dist:
-		var p := t + dir * d
-		if p.y < Terreno.h(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p):
-			hit = d; break
-		d += 0.15
+	# não deixa a câmera entrar no morro, nos troncos, nos cogumelos grandes nem no paredão; para um pouco
+	# antes do obstáculo. Se ficar muito perto, sobe para olhar por cima do gnomo.
+	var livre := func(dd: Vector3, ate: float) -> float:
+		var dl := 0.3
+		while dl < ate:
+			var p := t + dd * dl
+			if p.y < Terreno.h(p.x, p.z) + 0.35 or bate_tronco(p) or Paredao.bate(p):
+				return maxf(dl - 0.3, 0.3)
+			dl += 0.1
+		return ate
+	# se algo tapar a câmera perto do gnomo (tronco, cogumelo, morro), ela contorna: procura o desvio
+	# mais pequeno para o lado (e, se precisar, para cima) que deixe a câmera a pelo menos 2,5 m dele.
+	# O desvio entra e sai suave; o mouse continua girando a câmera normalmente por cima dele.
+	var quer := minf(2.5, dist)
+	var dirf := func(yaw: float, pit: float) -> Vector3:
+		return Vector3(sin(yaw) * cos(pit), sin(pit), cos(yaw) * cos(pit))
+	var gira_alvo := 0.0; var sobe_alvo := 0.0
+	if livre.call(dirf.call(out_yaw + cam_gira, out_pitch + cam_sobe), dist) < quer:
+		var melhor := -1.0
+		var achou := false
+		for k in range(1, 9):
+			for sinal in [1.0, -1.0]:
+				# prefere continuar para o lado em que já estava desviando
+				var sg: float = sinal * (1.0 if cam_gira >= 0.0 else -1.0)
+				for sp in [0.0, 0.35]:
+					var g := sg * 0.18 * k
+					var h2: float = livre.call(dirf.call(out_yaw + g, minf(out_pitch + sp, 1.2)), dist)
+					if h2 > melhor + 0.2: melhor = h2; gira_alvo = g; sobe_alvo = sp
+					if h2 >= quer: achou = true; break
+				if achou: break
+			if achou: break
+	elif absf(cam_gira) > 0.01:
+		# o caminho está livre: só volta ao normal se a posição sem desvio também estiver livre
+		if livre.call(dirf.call(out_yaw, out_pitch), dist) < quer:
+			gira_alvo = cam_gira; sobe_alvo = cam_sobe
+	var kf := minf(1.0, get_process_delta_time() * 4.0)
+	cam_gira += (gira_alvo - cam_gira) * kf
+	cam_sobe += (sobe_alvo - cam_sobe) * kf
+	dir = dirf.call(out_yaw + cam_gira, out_pitch + cam_sobe)
+	var hit: float = livre.call(dir, dist)
 	cam_ds = hit if hit < cam_ds else cam_ds + (hit - cam_ds) * minf(1.0, get_process_delta_time() * 2.2)
 	var pos := t + dir * minf(dist, cam_ds)
 	pos.y = maxf(pos.y, Terreno.h(pos.x, pos.z) + 0.35)

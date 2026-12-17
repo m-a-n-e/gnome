@@ -79,3 +79,6 @@ Texturas geradas pelo mesmo script: o chapéu é uma textura de "pintura" RGBA (
 
 No jogo (`montar_cogumelos()` em `main.gd`): ~160 grupinhos de 1 a 5 (perto das árvores e soltos no campo), de bem pequenos a gigantes maiores que o gnomo; os grandes seguram o gnomo pelo pé, como um tronco. Para refazer: `python3 arte/cogumelos/gerar_cogumelos.py $PWD` e reimportar (as texturas entram no jogo limitadas a 512 px, `process/size_limit` nos `.import`, para o pacote ficar leve).
 
+### Câmera sem atravessar as coisas
+`view()` em `main.gd`: a câmera para um pouco antes do morro, dos troncos, dos cogumelos grandes e do paredão. Se algo tapar a visão perto do gnomo, ela **contorna**: procura o menor desvio para o lado (e, se precisar, para cima) que a deixe a ~2,5 m dele, entra e sai do desvio suavemente (`cam_gira`, `cam_sobe`) e volta ao ângulo normal quando o caminho fica livre. O que fica a menos de ~1 m da câmera (gnomo, troncos, folhas, cogumelos) some num pontilhado em vez de ser cortado pela câmera.
+

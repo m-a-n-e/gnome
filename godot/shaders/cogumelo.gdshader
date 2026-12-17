@@ -21,6 +21,10 @@ void vertex() {
 }
 
 void fragment() {
+	// encostado na câmera: some em pontilhado em vez de cortar
+	float perto = 1.0 - smoothstep(0.35, 1.1, -VERTEX.z);
+	const vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
+	if (perto > 0.0 && perto >= fract(magic.z * fract(dot(FRAGCOORD.xy, magic.xy)))) discard;
 	vec4 t = texture(tex_cor, UV);
 	NORMAL_MAP = texture(tex_normal, UV).rgb;
 	if (chapeu) {

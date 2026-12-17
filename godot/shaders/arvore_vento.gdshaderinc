@@ -38,6 +38,9 @@ void fragment() {
 		float fade = clamp(smoothstep(lod_min, lod_max, fd), 0.0, 1.0);
 		const vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
 		if (fade > 0.999 || fade >= fract(magic.z * fract(dot(FRAGCOORD.xy, magic.xy)))) discard;
+		// encostado na câmera: some em pontilhado em vez de cortar (câmera perto do tronco/folhas)
+		float perto = 1.0 - smoothstep(0.35, 1.1, -VERTEX.z);
+		if (perto > 0.0 && perto >= fract(magic.z * fract(dot(FRAGCOORD.xy + 0.5, magic.xy)))) discard;
 	}
 	vec4 t = texture(tex, UV);
 #ifdef FOLHAS

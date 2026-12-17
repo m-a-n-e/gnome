@@ -247,6 +247,21 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "camera_arvore":
+		# gnomo encostado num tronco, câmera querendo ficar atrás do tronco
+		var tr: Array = main.troncos[3]
+		var c: Vector2 = tr[0]
+		var j := 0
+		for ang in [0.0, 1.6]:
+			var lado := Vector2(cos(ang), sin(ang))
+			var g := c + lado * (float(tr[1]) + 0.5)
+			main.P.x = g.x; main.P.z = g.y; main.P.y = Terreno.h(g.x, g.y); main.shown = main.P.y
+			# câmera do lado oposto: o tronco fica entre ela e o gnomo
+			main.out_yaw = atan2(-lado.x, -lado.y); main.out_pitch = 0.2; main.out_dist = 6.0; main.cam_ds = 6.0
+			main.cam_gira = 0.0; main.cam_sobe = 0.0
+			for k in 90: main.view()   # ~1,5 s de jogo para o desvio assentar (sem desenhar)
+			await shot("cam_arv_%d" % j); j += 1
+			print("dist câmera %.2f  gira %.2f sobe %.2f" % [main.cam.global_position.distance_to(main.hero.global_position + Vector3(0, 1.25, 0)), main.cam_gira, main.cam_sobe])
 	elif sc == "cog_jogo":
 		# o gnomo perto de alguns grupos de cogumelos espalhados pelo mundo
 		var achados: Array = []
