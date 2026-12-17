@@ -169,7 +169,7 @@ def cabeca(p):
     # cabeça que enche a touca: acompanha o lado de dentro do chapéu (não fica vão nem fura o feltro)
     x, y, z = p[..., 0], p[..., 1], p[..., 2]
     rr = np.sqrt(x ** 2 + (y / 0.96) ** 2)
-    d = np.maximum(rr - raio_touca(z), np.maximum(0.70 - z, z - 1.25))
+    d = np.maximum(rr - raio_touca(z), np.maximum(0.70 - z, z - 1.08))   # só até onde o chapéu ainda é rígido
     d = S.suave(d, S.elipsoide(p, (0.0, -0.04, 0.80), (0.36, 0.36, 0.17)), 0.06)   # bochechas e queixo
     return d * 0.95
 
@@ -178,6 +178,16 @@ def nariz(p):
     d = S.elipsoide(p, NARIZ_C, (NARIZ_R, NARIZ_R * 0.92, NARIZ_R * 1.02))
     d = S.suave(d, S.esfera(p, NARIZ_C + np.array([0, 0.05, 0.07]), 0.085), 0.05)
     return d
+
+
+def brilho(p, lado=1.0):
+    # brilhos estilizados do olho: um grande em cima (luz vindo do alto, à esquerda de quem olha) e um pequeno embaixo
+    c = OLHO_C * np.array([lado, 1, 1]); R = OLHO_R   # mesma direção de luz nos dois olhos
+    d1 = np.array([-0.42, -0.62, 0.66]); d1 /= np.linalg.norm(d1)
+    d2 = np.array([0.30, -0.80, -0.50]); d2 /= np.linalg.norm(d2)
+    a = S.elipsoide(p, c + d1 * R * 0.93, (0.019, 0.010, 0.016))
+    b = S.elipsoide(p, c + d2 * R * 0.95, (0.009, 0.006, 0.008))
+    return np.minimum(a, b)
 
 
 def olho(p):
@@ -341,10 +351,12 @@ def corpo(p):
 
 
 chapeu()
-peca_sdf("Cabeca", cabeca, (-0.46, -0.46, 0.55), (0.46, 0.44, 1.25), 0.008, 2000, "Pele")
+peca_sdf("Cabeca", cabeca, (-0.46, -0.46, 0.55), (0.46, 0.44, 1.14), 0.008, 2000, "Pele")
 peca_sdf("Nariz", nariz, (-0.18, -0.6, 0.66), (0.18, -0.25, 1.0), 0.004, 900, "Pele_Nariz")
 o = peca_sdf("Olho.L", olho, (0.13, -0.46, 0.74), (0.30, -0.28, 0.92), 0.003, 300, "Olho")
 espelha(o, "Olho.R")
+peca_sdf("Brilho.L", brilho, (0.12, -0.47, 0.76), (0.30, -0.36, 0.92), 0.0015, 200, "Brilho", sub=0)
+peca_sdf("Brilho.R", lambda q: brilho(q, -1.0), (-0.30, -0.47, 0.76), (-0.12, -0.36, 0.92), 0.0015, 200, "Brilho", sub=0)
 peca_sdf("Barba", barba, (-0.52, -0.72, 0.02), (0.52, -0.12, 0.84), 0.0055, 7000, "La_Barba")
 peca_sdf("Bigode", bigode, (-0.36, -0.66, 0.50), (0.36, -0.34, 0.78), 0.0035, 1600, "La_Barba")
 peca_sdf("Casaco", casaco, (-0.62, -0.48, 0.15), (0.62, 0.48, 0.84), 0.0065, 6000, "Feltro_Marrom")

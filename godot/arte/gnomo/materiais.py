@@ -141,6 +141,14 @@ def _lona(nome, cor):
     return m
 
 
+def _brilho():
+    m, nt, b = _novo("Brilho")
+    b.inputs["Base Color"].default_value = (1, 1, 1, 1)
+    b.inputs["Emission Color"].default_value = (1, 1, 1, 1); b.inputs["Emission Strength"].default_value = 2.5
+    m["godot"] = "brilho"; m.diffuse_color = (1, 1, 1, 1)
+    return m
+
+
 def criar():
     srgb = lambda r, g, b: tuple(((c / 255) / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4) for c in (r, g, b))
     return {
@@ -151,6 +159,7 @@ def criar():
         "Pele": _liso("Pele", srgb(240, 190, 166), 0.42, sss=0.35, coat=0.08, ruido=0.05, escala=60, tipo="pele"),
         "Pele_Nariz": _liso("Pele_Nariz", srgb(236, 150, 138), 0.38, sss=0.4, coat=0.12, ruido=0.04, escala=60, tipo="pele"),
         "Olho": _liso("Olho", srgb(6, 6, 8), 0.04, coat=1.0, tipo="olho"),
+        "Brilho": _brilho(),
         "Couro_Bota": _liso("Couro_Bota", srgb(98, 58, 36), 0.5, coat=0.15, ruido=0.18, escala=35, tipo="couro"),
         "Couro_Escuro": _liso("Couro_Escuro", srgb(70, 44, 30), 0.55, coat=0.1, ruido=0.15, escala=35, tipo="couro"),
         "Sola": _liso("Sola", srgb(48, 34, 26), 0.7, tipo="couro"),

@@ -48,9 +48,11 @@ def um(osso):
 
 
 def chapeu(co):
+    # a aba fica presa ao rosto (corpo); o chapéu passa para hat1 aos poucos e só depois dobra (hat2, hat3).
+    # A cabeça, que mora dentro do chapéu, usa a mesma conta: os dois se deformam juntos.
     z = co[:, 2]
-    w2 = suav(z, 1.15, 1.43); w3 = suav(z, 1.45, 1.72)
-    return {"hat1": 1 - w2, "hat2": w2 * (1 - w3), "hat3": w3}
+    w1 = suav(z, 0.92, 1.30); w2 = suav(z, 1.22, 1.50); w3 = suav(z, 1.48, 1.74)
+    return {"body": 1 - w1, "hat1": w1 * (1 - w2), "hat2": w1 * w2 * (1 - w3), "hat3": w1 * w2 * w3}
 
 
 def barba(co):
@@ -79,7 +81,7 @@ def casaco(co):
 
 REGRAS = {
     "Chapeu": chapeu, "Barba": barba, "Bigode": um("beard"), "Casaco": casaco,
-    "Cabeca": um("body"), "Nariz": um("nose"), "Olho.L": um("eye.L"), "Olho.R": um("eye.R"),
+    "Cabeca": chapeu, "Nariz": um("nose"), "Olho.L": um("eye.L"), "Olho.R": um("eye.R"), "Brilho.L": um("eye.L"), "Brilho.R": um("eye.R"),
     "Punho.L": um("hand.L"), "Punho.R": um("hand.R"), "Mao.L": um("hand.L"), "Mao.R": um("hand.R"),
     "Bota.L": um("foot.L"), "Bota.R": um("foot.R"),
     "Barra": um("body"), "Cinto": um("body"), "Mochila": um("body"), "Mochila_Tampa": um("body"),
