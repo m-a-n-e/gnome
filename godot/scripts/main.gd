@@ -465,7 +465,9 @@ const GNOMO_CORES := {
 }
 
 func materiais_gnomo() -> Dictionary:
-	# relevo de fibras (ruído virado em mapa normal), projetado nos 3 eixos do próprio objeto
+	# relevo de fibras (ruído virado em mapa normal). As malhas têm UVs fixas (projeção de caixa em metros,
+	# feita na pose de repouso por arte/gnomo/exportar.py), então as texturas acompanham a deformação;
+	# uv1_scale = repetições por metro
 	var fibra := func(freq: float, forca: float) -> NoiseTexture2D:
 		var nz := FastNoiseLite.new(); nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 		nz.frequency = freq; nz.fractal_octaves = 4
@@ -491,11 +493,11 @@ func materiais_gnomo() -> Dictionary:
 			"feltro":
 				m.roughness = 1.0; m.rim_enabled = true; m.rim = 0.22; m.rim_tint = 0.6
 				m.normal_enabled = true; m.normal_texture = t_feltro; m.normal_scale = 0.55
-				m.uv1_triplanar = true; m.uv1_scale = Vector3(5, 5, 5); m.uv1_triplanar_sharpness = 4.0
+				m.uv1_scale = Vector3(5, 5, 1)
 			"la":
 				m.roughness = 0.9; m.rim_enabled = true; m.rim = 0.3; m.rim_tint = 0.4
 				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.9
-				m.uv1_triplanar = true; m.uv1_scale = Vector3(26, 3, 26); m.uv1_triplanar_sharpness = 2.0
+				m.uv1_scale = Vector3(26, 3, 1)
 			"pele":
 				m.roughness = 0.5
 				m.clearcoat_enabled = true; m.clearcoat = 0.12; m.clearcoat_roughness = 0.3
@@ -508,11 +510,11 @@ func materiais_gnomo() -> Dictionary:
 			"couro":
 				m.roughness = 0.5; m.clearcoat_enabled = true; m.clearcoat = 0.15
 				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.25
-				m.uv1_triplanar = true; m.uv1_scale = Vector3(9, 9, 9)
+				m.uv1_scale = Vector3(9, 9, 1)
 			"lona":
 				m.roughness = 0.92
 				m.normal_enabled = true; m.normal_texture = t_fino; m.normal_scale = 0.35
-				m.uv1_triplanar = true; m.uv1_scale = Vector3(14, 14, 14)
+				m.uv1_scale = Vector3(14, 14, 1)
 		if tecidos.has(nome):
 			# o tecido substitui o ruído genérico de fibras
 			var tc: Array = tecidos[nome]
@@ -520,7 +522,7 @@ func materiais_gnomo() -> Dictionary:
 			m.normal_texture = load("res://assets/tecidos/%s_normal.png" % tc[0])
 			m.normal_enabled = true; m.normal_scale = tc[2]
 			m.albedo_color = Color(cor.r / 0.88, cor.g / 0.88, cor.b / 0.88)   # compensa a média da textura
-			m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * tc[1]; m.uv1_triplanar_sharpness = 5.0
+			m.uv1_scale = Vector3(tc[1], tc[1], 1)
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		out[nome] = m
 	return out
