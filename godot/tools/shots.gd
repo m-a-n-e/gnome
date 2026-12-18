@@ -267,7 +267,7 @@ func _init() -> void:
 		# triângulos e chamadas de desenho por lugar (tela + sombras), e quanto cada sistema pesa
 		var vp := root.get_viewport()
 		var info := func() -> String:
-			for k in 3: await process_frame
+			for k in (30 if OS.has_environment("RAPIDO") else 3): await process_frame
 			var tv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
 			var ts := vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
 			var dv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
@@ -293,6 +293,8 @@ func _init() -> void:
 			sim(0.3)
 			for k in 5: main.view()
 			print("== ", lg[0], ": ", await info.call())
+			if OS.has_environment("RAPIDO"):
+				await shot("perf_" + lg[0]); continue
 			for g in grupos:
 				var nos: Array = grupos[g]
 				for n in nos: if n: n.visible = false
@@ -301,6 +303,99 @@ func _init() -> void:
 			main.sun.shadow_enabled = false
 			print("   sem sombra do sol: ", await info.call())
 			main.sun.shadow_enabled = true
+	elif sc == "perf_casa":
+		var vp := root.get_viewport()
+		var info := func() -> String:
+			for k in 8: await process_frame
+			var tv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			var ts := vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			var dv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			var ds := vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			return "tela %5.2fM tri %4d chamadas | sombra %5.2fM tri %4d chamadas" % [tv / 1e6, dv, ts / 1e6, ds]
+		var ct: Transform3D = main.casa.global_transform
+		main.hora = 11.0; main.ciclo()
+		main.casa_porta_aberta = true
+		for k in 80: main.casa_atualiza(0.03)
+		var p: Vector3 = ct * Vector3(0.2, 0, 0.3)
+		main.P.x = p.x; main.P.z = p.z; main.P.y = main.chao(p.x, p.z); main.shown = main.P.y
+		main.hero.global_transform = Transform3D(Basis(Vector3.UP, 0.0), Vector3(main.P.x, main.shown, main.P.z))
+		for k in 200: main.casa_atualiza(0.03); main.view()
+		for k in 30: await process_frame
+		print("== dentro: ", await info.call(), " oc=", vp.use_occlusion_culling, " cam=", main.cam.global_position, " casa=", main.casa.global_position)
+		await shot("perf_casa")
+		if OS.has_environment("DBG"):
+			vp.debug_draw = Viewport.DEBUG_DRAW_OCCLUDERS
+			for k in 10: await process_frame
+			await shot("perf_casa_occ")
+			vp.debug_draw = Viewport.DEBUG_DRAW_WIREFRAME
+			for k in 10: await process_frame
+			await shot("perf_casa_wire")
+			quit(); return
+		var grupos := {}
+		for gi in main.grama.size(): grupos["grama_%d" % gi] = [main.grama[gi].mi]
+		for nn in ["Floresta", "Cogumelos"]: grupos[nn] = [main.find_child(nn, true, false)]
+		grupos["gnomo"] = [main.hero]; grupos["casa"] = [main.casa]
+		for g in grupos:
+			for nn in grupos[g]: nn.visible = false
+			print("   sem ", g, ": ", await info.call())
+			for nn in grupos[g]: nn.visible = true
+	elif sc == "tempo_casa":
+		var vp := root.get_viewport()
+		var rid := vp.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		var mede := func() -> String:
+			for k in 3: await process_frame
+			var g := 0.0; var c := 0.0
+			for k in 6:
+				await process_frame
+				g += RenderingServer.viewport_get_measured_render_time_gpu(rid); c += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+			return "gpu %6.1f ms  cpu %5.1f ms" % [g / 6.0, c / 6.0]
+		var ct: Transform3D = main.casa.global_transform
+		main.hora = float(OS.get_environment("HORA")) if OS.has_environment("HORA") else 11.0; main.ciclo()
+		main.casa_porta_aberta = true
+		for k in 80: main.casa_atualiza(0.03)
+		var fora := OS.has_environment("FORA")
+		var p: Vector3 = ct * (Vector3(0.0, 0, 6.0) if fora else Vector3(0.2, 0, 0.3))
+		main.P.x = p.x; main.P.z = p.z; main.P.y = main.chao(p.x, p.z); main.shown = main.P.y
+		main.hero.global_transform = Transform3D(Basis(Vector3.UP, 0.0), Vector3(main.P.x, main.shown, main.P.z))
+		for k in 200: main.casa_atualiza(0.03); main.view()
+		for k in 30: await process_frame
+		print("base: ", await mede.call())
+		var luzes: Array = main.casa.find_children("*", "Light3D", true, false)
+		var testes := {
+			"sem grama": func(on): for g in main.grama: g.mi.visible = on,
+			"sem ssao": func(on): main.env.ssao_enabled = on,
+			"sem glow": func(on): main.env.glow_enabled = on,
+			"sem pos": func(on): main.cam.get_child(0).visible = on,
+			"sem msaa": func(on): vp.msaa_3d = Viewport.MSAA_2X if on else Viewport.MSAA_DISABLED,
+			"sem sombra luzes casa": func(on): for l in luzes: l.shadow_enabled = on and l.name != "Luz_Vela" and String(l.get_parent().name) != "Luz_Vela",
+			"sem luzes casa": func(on): for l in luzes: l.visible = on,
+			"sem sombra sol": func(on): main.sun.shadow_enabled = on,
+			"sem casa": func(on): main.casa.visible = on,
+			"sem nevoa": func(on): main.env.fog_enabled = on,
+			"sem arvores": func(on): main.find_child("Floresta", true, false).visible = on,
+		}
+		var sombra_luz := {}
+		for l in luzes: sombra_luz[l] = l.shadow_enabled
+		for t in testes:
+			testes[t].call(false)
+			print(t, ": ", await mede.call())
+			testes[t].call(true)
+			for l in luzes: l.shadow_enabled = sombra_luz[l]
+	elif sc == "occ_teste":
+		var vp := root.get_viewport()
+		var tri := func() -> float:
+			for k in 40: await process_frame
+			return vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6
+		main.P.x = 0.0; main.P.z = 0.0; main.P.y = main.chao(0, 0); main.shown = main.P.y
+		main.out_yaw = 0.6; main.out_pitch = 0.3; main.out_dist = 6.0; main.cam_ds = 6.0
+		sim(0.3); for k in 5: main.view()
+		print("sem caixa: ", await tri.call())
+		var oi := OccluderInstance3D.new(); var bo := BoxOccluder3D.new(); bo.size = Vector3(20, 20, 0.5); oi.occluder = bo
+		main.add_child(oi)
+		oi.global_transform = main.cam.global_transform.translated_local(Vector3(0, 0, -1.0))
+		print("com caixa na frente: ", await tri.call())
+		await shot("occ")
 	elif sc == "casa4":
 		# entrada e saída filmadas: anda com passos de jogo (0,02 s), câmera do jogo
 		var ct: Transform3D = main.casa.global_transform

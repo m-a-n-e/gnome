@@ -108,18 +108,20 @@ Uma câmera orbital dentro de um cômodo de 3,6 × 4 m fica sempre apertada. Qua
 Abre **para fora**, ao lado dos degraus (`PORTA_ABRE`; para dentro ela tampava a vista da câmera do cômodo) e a folha é um obstáculo onde estiver (`porta_empurra()`): fechada tranca a entrada; aberta, o gnomo não atravessa a folha por nenhum dos lados.
 
 ### Desempenho
-Medido com `tools/shots.gd -- perf` (triângulos e chamadas de desenho por lugar, na tela e nas sombras, e quanto cada sistema pesa):
+Medido com `tools/shots.gd -- perf` (triângulos por lugar, na tela e nas sombras; `RAPIDO=1` só os totais) e `-- perf_casa` (dentro da casa, peça por peça):
 
-| lugar | tela antes → agora | sombras antes → agora |
+| lugar | tela: início → 1ª rodada → agora | sombras: início → agora |
 |---|---|---|
-| início | 3,33 M → 1,96 M | 0,88 M → 0,64 M |
-| casa (fora) | 3,27 M → 1,96 M | 1,21 M → 0,31 M |
-| floresta | 3,37 M → 1,96 M | 0,90 M → 0,55 M |
-| paredão | 3,34 M → 1,95 M | 0,27 M → 0,15 M |
-| dentro da casa | 3,22 M → 1,71 M | 2,91 M → 0,95 M |
+| início | 3,33 M → 1,96 M → 1,48 M | 0,88 M → 0,63 M |
+| casa (fora) | 3,27 M → 1,96 M → 1,46 M | 1,21 M → 0,31 M |
+| floresta | 3,37 M → 1,96 M → 1,50 M | 0,90 M → 0,55 M |
+| paredão | 3,34 M → 1,95 M → 1,50 M | 0,27 M → 0,15 M |
+| dentro da casa | 3,22 M → 1,71 M → 1,03 M | 2,91 M → 0,50 M |
 
 - **Grama** (era ~82% da tela): cada anel é dividido em blocos (`montar_grama()`, `tile_off`/`tile_n` no shader). O Godot não desenha os blocos fora da câmera, os blocos inteiros fora da faixa do anel nem existem, e nos blocos mais longe a folha tem menos segmentos (5,5 m no anel de perto, 18 m no do meio). Visual igual.
+- **Caixas justas na grama**: a altura da caixa de cada bloco vem do relevo embaixo dele (`grama_caixas()`, grade de alturas de 2 m em `alt_faixa()`, refeita quando o anel anda 1 m). Antes cada bloco tinha 80 m de altura e quase nunca saía da vista.
+- **Oclusão** (`rendering/occlusion_culling`): paredes, empenas, telhado, alicerce e piso da casa formam um oclusor (`Oclusor`, em `montar_casa()`). De dentro, a grama, as árvores e os cogumelos de fora só são desenhados onde aparecem pelas janelas e pela porta; de fora, a casa esconde o que está atrás dela. O Godot leva alguns quadros para montar a estrutura da oclusão no começo.
 - **Chão**: 2,5 m entre vértices (o relevo é suave; diferença < 1 cm).
-- **Sombras**: as luzes de dentro da casa só fazem sombra das paredes, telhado e porta (`shadow_caster_mask`, camada 2), a da vela não faz sombra e as duas apagam de longe; o sol usa 2 faixas de sombra em vez de 4.
-- **F2** troca a qualidade (Alta / **Média**, padrão / Baixa) e **F3** mostra FPS, triângulos e chamadas de desenho. A Média usa MSAA 2x (a grama é cheia de bordas finas e o MSAA multiplica o custo de cada pixel dela) e oclusão de ambiente em meia resolução; a Baixa troca o MSAA por FXAA, desliga a oclusão, o desfoque e o brilho, desenha o 3D a 80% com FSR e encurta a sombra.
-
+- **Sombras**: as luzes de dentro da casa só fazem sombra das paredes, telhado e porta (`shadow_caster_mask`, camada 2), a da vela não faz sombra e as duas apagam de longe; o sol usa 2 faixas de sombra em vez de 4. Com a câmera dentro da casa, a sombra do sol e a da lua vão só até 16 m (a luz que entra pelas janelas continua; as árvores lá longe saem do mapa de sombra).
+- **Casa sem `discard` nos móveis**: a vista em corte (desligada desde a câmera no teto) saiu dos shaders, junto com os gêmeos de sombra e os materiais duplicados. Os móveis de dentro (piso, mesa, cama, tapete, lareira) usam `casa_solido.gdshader`, igual a `casa.gdshader` mas sem o pontilhado de quando a câmera encosta: sem `discard` a placa de vídeo descarta os pixels escondidos antes de pintá-los. O corpo dos dois está em `casa.gdshaderinc`.
+- **F2** troca a qualidade (Alta / **Média**, padrão / Baixa) e **F3** mostra FPS, triângulos, chamadas de desenho e o tempo de GPU, de CPU (preparar o desenho) e dos scripts, para ver quem segura o quadro. A Média usa MSAA 2x e oclusão de ambiente em meia resolução; a Baixa troca o MSAA por FXAA, desliga a oclusão de ambiente, o desfoque e o brilho, desenha o 3D a 80% com FSR e encurta a sombra.

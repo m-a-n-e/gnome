@@ -261,8 +261,9 @@ func montar_casa() -> void:
 			hmax = maxf(hmax, Terreno.h(CASA_POS.x + q.x, CASA_POS.y + q.z))
 	casa.transform = Transform3D(b, Vector3(CASA_POS.x, hmax - 0.15, CASA_POS.y))
 	var T := func(nome: String) -> Texture2D: return load("res://assets/casa/%s.jpg" % nome)
+	var casa_shader := load("res://shaders/casa.gdshader")
 	var novo := func(modo: int, cor: String, esc: Vector2, tom: Color, musgo_: float, extra := {}) -> ShaderMaterial:
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/casa.gdshader")
+		var m := ShaderMaterial.new(); m.shader = casa_shader
 		m.set_shader_parameter("modo", modo)
 		if cor != "":
 			var pasta := "res://assets/paredao/" if cor == "rocha" else "res://assets/casa/"
@@ -302,19 +303,16 @@ func montar_casa() -> void:
 		"tex_normal2": T.call("madeira2_normal"), "uv_esc2": Vector2(0.5, 0.5), "tom2": Vector3(1, 1, 1), "gira2": true})
 	var lenha_queimada: ShaderMaterial = lenha_mat.duplicate(); lenha_queimada.set_shader_parameter("tom2", Vector3(0.35, 0.3, 0.28))
 	var vidro := ShaderMaterial.new(); vidro.shader = load("res://shaders/vidro.gdshader")
-	# vista em corte: 1 = some por cima das paredes e do lado da câmera; 2 = só por cima (lareira)
-	var nao_corta := ["Interior", "Tapete", "Cama", "Colchao", "Colcha", "Alicerce", "Degraus", "Lenheiro", "Lenha", "Lenha_Solta",
-		"Barril", "Fogo", "Brasas", "Lenha_Lareira", "Vela", "Vela_Chama"]
-	var so_alto := ["Lareira", "Lareira_Enfeites"]
-	var cache_corte := {}
-	var corta_mat := func(m: Material, tipo: int) -> Material:
-		if not (m is ShaderMaterial): return m
-		var chave := "%d|%d" % [m.get_instance_id(), tipo]
-		if not cache_corte.has(chave):
-			var c: ShaderMaterial = m.duplicate()
-			c.set_shader_parameter("cortavel", tipo); cache_corte[chave] = c; casa_mats_corte.append(c)
+	# móveis de dentro, que a câmera nunca alcança: shader sem o pontilhado (sem discard, mais leve)
+	var solidos := ["Interior", "Tapete", "Cama", "Colchao", "Colcha", "Lareira", "Lareira_Enfeites", "Lenha_Lareira", "Brasas"]
+	var casa_solido := load("res://shaders/casa_solido.gdshader")
+	var cache_solido := {}
+	var solido_mat := func(m: Material) -> Material:
+		if not (m is ShaderMaterial) or (m as ShaderMaterial).shader != casa_shader: return m
+		if not cache_solido.has(m):
+			var c: ShaderMaterial = m.duplicate(); c.shader = casa_solido; cache_solido[m] = c
 			if m in casa_mats: casa_mats.append(c)
-		return cache_corte[chave]
+		return cache_solido[m]
 	for mi in casa.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
@@ -327,24 +325,40 @@ func montar_casa() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # a luz passa pelo vidro
 		else:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED   # paredes seguram a luz de dentro
-		var tipo := 0 if String(mi.name) in nao_corta else (2 if String(mi.name) in so_alto else 1)
-		if tipo > 0:
-			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-				# gêmeo só de sombra com os materiais inteiros: a casa continua fazendo sombra mesmo cortada
-				var g := MeshInstance3D.new(); g.mesh = mi.mesh; g.name = String(mi.name) + "_Sombra"
-				for i in mesh.get_surface_count(): g.set_surface_override_material(i, mi.get_surface_override_material(i))
-				g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				mi.add_child(g)
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if String(mi.name) in solidos:
 			for i in mesh.get_surface_count():
 				var om: Material = mi.get_surface_override_material(i)
-				if om == vidro: mi.set_surface_override_material(i, corta_mat.call(vidro, tipo))
-				elif om: mi.set_surface_override_material(i, corta_mat.call(om, tipo))
+				if om: mi.set_surface_override_material(i, solido_mat.call(om))
 	# o que faz sombra para as luzes de dentro (camada 2): paredes, telhado, porta e trapeira
 	for mi in casa.find_children("*", "MeshInstance3D", true, false):
-		var nome := String(mi.name).trim_suffix("_Sombra")
+		var nome := String(mi.name)
 		if nome.begins_with("Parede") or nome in ["Telhado", "Porta", "Trapeira", "Trapeira_Frente", "Trapeira_Fundo"]:
 			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: mi.layers = 1 | 2
+	# oclusão: paredes, empenas, telhado e alicerce escondem o que está atrás deles. Lá de dentro, a grama,
+	# as árvores e os cogumelos de fora só são desenhados onde dá para vê-los pelas janelas e pela porta.
+	var occ_v := PackedVector3Array(); var occ_i := PackedInt32Array()
+	var inv_casa := casa.global_transform.affine_inverse()
+	for mi in casa.find_children("*", "MeshInstance3D", true, false):
+		var nome := String(mi.name)
+		if not (nome.begins_with("Parede") or nome in ["Empenas", "Telhado", "Trapeira", "Trapeira_Frente", "Trapeira_Fundo", "Alicerce", "Interior"]): continue
+		var xf: Transform3D = inv_casa * mi.global_transform
+		for si in mi.mesh.get_surface_count():
+			# do interior, só o piso (esconde a grama que fica embaixo da casa)
+			if nome == "Interior":
+				var sm: Material = mi.mesh.surface_get_material(si)
+				if sm == null or sm.resource_name != "Piso": continue
+			var arr: Array = mi.mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var base := occ_v.size()
+			for v in vs: occ_v.append(xf * v)
+			var ids = arr[Mesh.ARRAY_INDEX]
+			if ids == null or (ids as PackedInt32Array).is_empty():
+				for k in vs.size(): occ_i.append(base + k)
+			else:
+				for k in ids: occ_i.append(base + k)
+	var oclusor := OccluderInstance3D.new(); oclusor.name = "Oclusor"
+	var ao := ArrayOccluder3D.new(); ao.set_arrays(occ_v, occ_i); oclusor.occluder = ao
+	casa.add_child(oclusor)
 	casa_porta = casa.find_child("Porta", true, false)
 	# barril e toras soltas: se o chão embaixo deles for mais baixo que a base da casa, descem até ele
 	for nome in ["Barril", "Lenha_Solta"]:
@@ -433,7 +447,6 @@ func montar_casa() -> void:
 var casa_inv := Transform3D()
 var casa_porta_aberta := false
 var casa_corte := 0.0            # 0 fora, 1 dentro (vista em corte)
-var casa_mats_corte: Array = []  # materiais das peças que somem na vista em corte
 const PORTA_ABRE := -1.6         # quanto a porta gira (para fora, ao lado dos degraus), em radianos
 var casa_entrando := false
 const PORTA_LARG := 1.16
@@ -491,17 +504,6 @@ func porta_empurra(p: Vector2, folga: float) -> Vector2:
 		var n := d.normalized() if d.length() > 0.001 else Vector2(-ab.y, ab.x).normalized()
 		p = q + n * r
 	return p
-
-func casa_corte_atualiza(cam_pos: Vector3) -> void:
-	# telhado (acima das paredes) e as paredes do lado da câmera somem em pontilhado quando o gnomo está dentro
-	if casa == null: return
-	var c := casa.global_position
-	var d := Vector2(cam_pos.x - c.x, cam_pos.z - c.z)
-	d = d.normalized() if d.length() > 0.01 else Vector2(0, 1)
-	for m in casa_mats_corte:
-		(m as ShaderMaterial).set_shader_parameter("corte", 0.0)   # (vista em corte desligada: a câmera fica dentro, presa no alto)
-		(m as ShaderMaterial).set_shader_parameter("corte_centro", c)
-		(m as ShaderMaterial).set_shader_parameter("corte_dir", d)
 
 func caixa_empurra(p: Vector2, folga: float) -> Vector2:
 	p = porta_empurra(p, folga)
@@ -676,6 +678,7 @@ func montar_grama() -> void:
 	# inteiros fora da faixa do anel (o miolo e os cantos) nem existem. O visual é o mesmo.
 	# Nível de detalhe por bloco: perto do gnomo a folha tem 5 segmentos (curva bonita); nos blocos mais
 	# longe (lod_d), menos segmentos, que na tela dão o mesmo efeito.
+	var blocos := []
 	for cfg in [{anel = 0, grade = 400, passo = 0.065, niveis = [0.0, 0.22, 0.45, 0.66, 0.84], longe = [0.0, 0.4, 0.75], lod_d = 5.5, blocos = 8, faixa = Vector2(0.0, 13.0)},
 				{anel = 1, grade = 420, passo = 0.16, niveis = [0.0, 0.35, 0.68], longe = [0.0, 0.5], lod_d = 18.0, blocos = 7, faixa = Vector2(8.0, 33.0)},
 				{anel = 2, grade = 360, passo = 0.45, niveis = [0.0, 0.5], longe = [0.0, 0.5], lod_d = 999.0, blocos = 8, faixa = Vector2(28.0, 81.0)}]:
@@ -709,10 +712,45 @@ func montar_grama() -> void:
 				var mi := MultiMeshInstance3D.new(); mi.multimesh = mm if dmin < cfg.lod_d else mm_longe; mi.material_override = mat
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mi.set_instance_shader_parameter("tile_off", Vector2(ti * tn, tj * tn))
-				# caixa do bloco (o chão sobe e desce; as folhas se curvam um pouco para fora)
+				# caixa do bloco: na horizontal é fixa; a altura acompanha o relevo embaixo dele (grama_caixas)
 				mi.custom_aabb = AABB(Vector3(x0 - 0.6, -40.0, z0 - 0.6), Vector3(lado + 1.2, 80.0, lado + 1.2))
 				anel_no.add_child(mi)
-		grama.append({mi = anel_no, mat = mat, passo = cfg.passo})
+				blocos.append({mi = mi, x0 = x0, z0 = z0, lado = lado})
+		grama.append({mi = anel_no, mat = mat, passo = cfg.passo, blocos = blocos, ref = Vector2(INF, INF)})
+		blocos = []
+
+# alturas do chão numa grade de 2 m (para as caixas dos blocos de grama ficarem justas no relevo)
+const ALT_PASSO := 2.0
+const ALT_ORIG := -264.0
+const ALT_N := 265
+var alt_grade := PackedFloat32Array()
+
+func alt_faixa(xa: float, za: float, xb: float, zb: float) -> Vector2:
+	if alt_grade.is_empty():
+		alt_grade.resize(ALT_N * ALT_N)
+		for j in ALT_N:
+			for i in ALT_N: alt_grade[j * ALT_N + i] = Terreno.h(ALT_ORIG + i * ALT_PASSO, ALT_ORIG + j * ALT_PASSO)
+	var i0 := clampi(floori((xa - ALT_ORIG) / ALT_PASSO), 0, ALT_N - 1); var i1 := clampi(ceili((xb - ALT_ORIG) / ALT_PASSO), 0, ALT_N - 1)
+	var j0 := clampi(floori((za - ALT_ORIG) / ALT_PASSO), 0, ALT_N - 1); var j1 := clampi(ceili((zb - ALT_ORIG) / ALT_PASSO), 0, ALT_N - 1)
+	var lo := INF; var hi := -INF
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var v := alt_grade[j * ALT_N + i]
+			lo = minf(lo, v); hi = maxf(hi, v)
+	return Vector2(lo, hi)
+
+# A altura da caixa de cada bloco vem do relevo embaixo dele (antes era 80 m de altura para caber qualquer
+# morro). Com caixas justas, as paredes da casa escondem os blocos de grama lá fora e o Godot nem os desenha
+# (oclusão). Refeito quando o anel anda mais de 1 m; a faixa já cobre esse 1 m para qualquer lado.
+func grama_caixas(gr: Dictionary) -> void:
+	var c: Vector3 = (gr.mi as Node3D).global_position
+	gr.ref = Vector2(c.x, c.z)
+	for b in gr.blocos:
+		var x0: float = b.x0; var z0: float = b.z0; var lado: float = b.lado
+		var f := alt_faixa(c.x + x0 - 1.8, c.z + z0 - 1.8, c.x + x0 + lado + 1.8, c.z + z0 + lado + 1.8)
+		# folga de 0,5 m embaixo (o relevo entre os pontos da grade sobe e desce no máximo isso)
+		# e 1,3 m em cima (essa folga + a folha mais alta curvada pelo vento)
+		(b.mi as MultiMeshInstance3D).custom_aabb = AABB(Vector3(x0 - 0.6, f.x - 0.5, z0 - 0.6), Vector3(lado + 1.2, f.y - f.x + 1.8, lado + 1.2))
 
 # árvores do pacote "Gravel Rally tree pack": folhosas que combinam entre si, com as folhas no verde da grama
 const ARVORES := [
@@ -1191,11 +1229,13 @@ func aplicar_qualidade(q: int, avisa := true) -> void:
 		q < 2, 0.5, 2, 50.0, 300.0)
 	env.glow_enabled = q > 0
 	if pos_mat: pos_mat.set_shader_parameter("desfoque_max", 0.0 if q == 0 else 5.5)
-	sun.directional_shadow_max_distance = 40.0 if q == 0 else 60.0
+	sombra_sol_dist = 40.0 if q == 0 else 60.0
+	sun.directional_shadow_max_distance = sombra_sol_dist
 	RenderingServer.directional_shadow_atlas_set_size(2048 if q == 0 else 4096, true)
 	if avisa:
 		ui_info_aviso = "Qualidade: %s" % QUALIDADES[q]; ui_info_aviso_t = 2.0
 
+var sombra_sol_dist := 60.0
 var ui_info_aviso := ""
 var ui_info_aviso_t := 0.0
 
@@ -1215,6 +1255,11 @@ func info_atualiza(dt: float) -> void:
 		linhas.append("%d FPS  (%.1f ms)   qualidade %s (F2)" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), QUALIDADES[qualidade]])
 		linhas.append("triângulos: %.2f M na tela + %.2f M nas sombras" % [tv / 1e6, ts / 1e6])
 		linhas.append("chamadas de desenho: %d" % dc)
+		# quem segura o quadro: a placa de vídeo (GPU) ou o processador (CPU: preparar o desenho + scripts)
+		var rid := vp.get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(rid, true)
+		linhas.append("GPU %.1f ms · CPU desenho %.1f ms · scripts %.1f ms" % [RenderingServer.viewport_get_measured_render_time_gpu(rid),
+			RenderingServer.viewport_get_measured_render_time_cpu(rid), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	ui_info.text = "\n".join(linhas)
 	ui_info.visible = not linhas.is_empty()
 
@@ -1550,6 +1595,12 @@ func view() -> void:
 		cam_teto = Vector3.ZERO
 	ke = ke * ke * (3.0 - 2.0 * ke)
 	cam.fov = lerpf(60.0, 74.0, ke)
+	# dentro de casa a sombra do sol só precisa cobrir a casa e o quintal (a luz que entra pelas janelas):
+	# as árvores e cogumelos lá longe nem aparecem, então não entram mais no mapa de sombra
+	var dsol := lerpf(sombra_sol_dist, 16.0, ke)
+	if absf(sun.directional_shadow_max_distance - dsol) > 0.05:
+		sun.directional_shadow_max_distance = dsol
+		lua.directional_shadow_max_distance = lerpf(50.0, 16.0, ke)
 	cam.global_position = pos
 	cam.look_at(t, Vector3.UP)
 	# os controles seguem a direção de verdade da câmera; dentro de casa, a câmera de fora acompanha a de dentro
@@ -1561,10 +1612,10 @@ func view() -> void:
 		# a câmera de fora fica pronta atrás do gnomo olhando para a porta: ao sair, ela o segue para fora
 		var bz := casa.global_basis.z
 		out_yaw = atan2(-bz.x, -bz.z); out_pitch = 0.3; cam_ds = 2.0
-	casa_corte_atualiza(pos)
 	# a grama e o chão acompanham o gnomo
 	for gr in grama:
 		var s: float = gr.passo
 		(gr.mi as Node3D).global_position = Vector3(roundf(P.x / s) * s, 0.0, roundf(P.z / s) * s)
+		if Vector2(P.x, P.z).distance_to(gr.ref) > 1.0: grama_caixas(gr)
 	chao_mat.set_shader_parameter("centro", Vector3(P.x, 0, P.z))
 	for gr in grama: (gr.mat as ShaderMaterial).set_shader_parameter("centro", Vector3(P.x, 0, P.z))
