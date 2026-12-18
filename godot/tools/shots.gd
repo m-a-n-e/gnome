@@ -247,6 +247,60 @@ func _init() -> void:
 		cam.global_position = ht * Vector3(2.4, 0.7, 1.0); cam.look_at(ht * Vector3(0, 0.6, 0))
 		for k in 2: await process_frame
 		root.get_viewport().get_texture().get_image().save_png("/tmp/shots/maos_%d.png" % j)
+	elif sc == "qualidade":
+		main.P.x = -20.0; main.P.z = 15.0; main.P.y = main.chao(-20, 15); main.shown = main.P.y
+		main.out_yaw = 2.2; main.out_pitch = 0.3; main.out_dist = 6.0; main.cam_ds = 6.0
+		main.mostra_info = true
+		for q in [2, 1, 0]:
+			main.aplicar_qualidade(q)
+			sim(0.3)
+			main.info_t = 0.0; main.info_atualiza(0.01)
+			await shot("qual_%d" % q)
+	elif sc == "grama_vista":
+		main.P.x = -20.0; main.P.z = 15.0; main.P.y = main.chao(-20, 15); main.shown = main.P.y
+		var j := 0
+		for v in [[0.05, 3.5], [0.3, 6.0], [0.75, 9.0]]:
+			main.out_yaw = 2.2; main.out_pitch = v[0]; main.out_dist = v[1]; main.cam_ds = v[1]
+			sim(0.3)
+			await shot("grama_%d" % j); j += 1
+	elif sc == "perf":
+		# triângulos e chamadas de desenho por lugar (tela + sombras), e quanto cada sistema pesa
+		var vp := root.get_viewport()
+		var info := func() -> String:
+			for k in 3: await process_frame
+			var tv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			var ts := vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			var dv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			var ds := vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			return "tela %5.2fM tri %4d chamadas | sombra %5.2fM tri %4d chamadas" % [tv / 1e6, dv, ts / 1e6, ds]
+		var ct: Transform3D = main.casa.global_transform
+		var lugares := [["inicio", Vector3(0, 0, 0), 0.6], ["casa_fora", ct * Vector3(-0.5, 0, 7.0), PI], ["floresta", Vector3(-60, 0, 40), 1.0],
+			["paredao", Vector3(cos(0.4) * 240, 0, sin(0.4) * 240), 0.4 + PI], ["dentro_casa", ct * Vector3(0.2, 0, 0.3), 0.0]]
+		var grupos := {
+			"grama": main.grama.map(func(g): return g.mi),
+			"arvores": [main.find_child("Floresta", true, false)],
+			"cogumelos": [main.find_child("Cogumelos", true, false)],
+			"paredao": [main.find_child("Paredao", true, false)],
+			"casa": [main.casa],
+			"chao": [main.find_child("Chao", true, false)],
+			"gnomo": [main.hero],
+		}
+		for lg in lugares:
+			var p: Vector3 = lg[1]
+			main.P.x = p.x; main.P.z = p.z; main.P.y = main.chao(p.x, p.z); main.shown = main.P.y
+			main.out_yaw = lg[2]; main.out_pitch = 0.3; main.out_dist = 6.0; main.cam_ds = 6.0
+			main.casa_corte = 1.0 if lg[0] == "dentro_casa" else 0.0; main.casa_entrando = true
+			sim(0.3)
+			for k in 5: main.view()
+			print("== ", lg[0], ": ", await info.call())
+			for g in grupos:
+				var nos: Array = grupos[g]
+				for n in nos: if n: n.visible = false
+				print("   sem ", g, ": ", await info.call())
+				for n in nos: if n: n.visible = true
+			main.sun.shadow_enabled = false
+			print("   sem sombra do sol: ", await info.call())
+			main.sun.shadow_enabled = true
 	elif sc == "casa4":
 		# entrada e saída filmadas: anda com passos de jogo (0,02 s), câmera do jogo
 		var ct: Transform3D = main.casa.global_transform

@@ -24,7 +24,8 @@ static func malha() -> ArrayMesh:
 	var x := -TAM / 2.0
 	while x < TAM / 2.0:
 		xs.append(x)
-		x += 1.0 if absf(x) < 90.0 else (2.5 if absf(x) < 260.0 else 8.0)
+		# o relevo é suave (ondas de 70 m ou mais): 2,5 m entre vértices já fica a menos de 1 cm do certo
+		x += 2.5 if absf(x) < 120.0 else (5.0 if absf(x) < 290.0 else 20.0)
 	xs.append(TAM / 2.0)
 	var n := xs.size()
 	for j in n:

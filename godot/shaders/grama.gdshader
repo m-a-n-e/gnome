@@ -10,6 +10,10 @@ uniform float passo = 0.065;        // distância entre folhas (m)
 uniform float altura = 0.42;        // altura média (m)
 uniform float largura = 0.034;      // largura da base (m)
 uniform int anel = 0;               // 0 perto, 1 meio, 2 longe
+// blocos: cada anel é dividido em blocos (MultiMeshes separadas) para o Godot não desenhar os que estão
+// fora da câmera; cada bloco tem tile_n x tile_n folhas e começa na célula tile_off da grade
+uniform int tile_n = 0;
+instance uniform vec2 tile_off = vec2(0.0);
 uniform vec3 centro = vec3(0.0);     // posição do gnomo (a densidade cai com a distância a partir dele)
 uniform float brilho = 1.0;
 // densidade contínua: D(d) = D0 * (R0/d)^P depois de R0; cada anel cobre um trecho e eles se cruzam suavemente
@@ -40,7 +44,8 @@ varying float v_t;
 
 void vertex() {
 	int id = INSTANCE_ID;
-	vec2 ij = vec2(float(id % grade), float(id / grade)) - float(grade) * 0.5;
+	vec2 ij = tile_n > 0 ? vec2(float(id % tile_n), float(id / tile_n)) + tile_off - float(grade) * 0.5
+	                     : vec2(float(id % grade), float(id / grade)) - float(grade) * 0.5;
 	vec2 cell = round(NODE_POSITION_WORLD.xz / passo) + ij;
 	vec2 r2 = hash22(cell);
 	float r1 = hash12(cell + 71.3);

@@ -121,7 +121,8 @@ func montar_ambiente() -> void:
 	sun = DirectionalLight3D.new(); sun.name = "Sol"
 	sun.light_color = Color(1.0, 0.98, 0.92); sun.light_energy = 1.1
 	sun.shadow_enabled = true; sun.directional_shadow_max_distance = 60.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.3   # faixa de perto com bastante detalhe (~18 m)
 	sun.shadow_blur = 1.5
 	add_child(sun)
 	lua = DirectionalLight3D.new(); lua.name = "Lua"
@@ -339,6 +340,11 @@ func montar_casa() -> void:
 				var om: Material = mi.get_surface_override_material(i)
 				if om == vidro: mi.set_surface_override_material(i, corta_mat.call(vidro, tipo))
 				elif om: mi.set_surface_override_material(i, corta_mat.call(om, tipo))
+	# o que faz sombra para as luzes de dentro (camada 2): paredes, telhado, porta e trapeira
+	for mi in casa.find_children("*", "MeshInstance3D", true, false):
+		var nome := String(mi.name).trim_suffix("_Sombra")
+		if nome.begins_with("Parede") or nome in ["Telhado", "Porta", "Trapeira", "Trapeira_Frente", "Trapeira_Fundo"]:
+			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: mi.layers = 1 | 2
 	casa_porta = casa.find_child("Porta", true, false)
 	# barril e toras soltas: se o chão embaixo deles for mais baixo que a base da casa, descem até ele
 	for nome in ["Barril", "Lenha_Solta"]:
@@ -363,10 +369,14 @@ func montar_casa() -> void:
 	sq.material = smat; sp.draw_pass_1 = sq; sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fa.add_child(sp)
 	# luz da lareira e da vela: com sombra, então só sai pelas janelas e pela porta
-	for item in [["Luz_Lareira", Color(1.0, 0.56, 0.26), 2.6, 8.0], ["Luz_Vela", Color(1.0, 0.75, 0.45), 0.7, 3.5]]:
+	# luzes de dentro: a da lareira faz sombra só das paredes, do telhado e da porta (camada 2), o que já
+	# basta para a luz sair só pelas janelas; a da vela é pequena e não faz sombra. De longe, apagam.
+	for item in [["Luz_Lareira", Color(1.0, 0.56, 0.26), 2.6, 8.0, true], ["Luz_Vela", Color(1.0, 0.75, 0.45), 0.6, 2.2, false]]:
 		var marca: Node3D = casa.find_child(item[0], true, false)
 		var luz := OmniLight3D.new(); luz.light_color = item[1]; luz.light_energy = item[2]; luz.omni_range = item[3]
-		luz.shadow_enabled = true; luz.omni_shadow_mode = OmniLight3D.SHADOW_CUBE; luz.shadow_bias = 0.04
+		luz.shadow_enabled = item[4]; luz.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID; luz.shadow_bias = 0.05
+		luz.shadow_caster_mask = 2
+		luz.distance_fade_enabled = true; luz.distance_fade_begin = 40.0; luz.distance_fade_shadow = 22.0; luz.distance_fade_length = 10.0
 		luz.light_specular = 0.3
 		marca.add_child(luz); casa_luzes.append([luz, float(item[2])])
 	# fumaça da chaminé
@@ -661,25 +671,48 @@ func folha(ts: Array) -> ArrayMesh:
 	return m
 
 func montar_grama() -> void:
-	# três anéis em volta do gnomo; a densidade cai aos poucos e as folhas de longe ficam mais largas
-	for cfg in [{anel = 0, grade = 400, passo = 0.065, niveis = [0.0, 0.22, 0.45, 0.66, 0.84]},
-				{anel = 1, grade = 420, passo = 0.16, niveis = [0.0, 0.35, 0.68]},
-				{anel = 2, grade = 360, passo = 0.45, niveis = [0.0, 0.5]}]:
+	# três anéis em volta do gnomo; a densidade cai aos poucos e as folhas de longe ficam mais largas.
+	# Cada anel é dividido em blocos: o Godot só desenha os blocos que a câmera vê, e os blocos que ficam
+	# inteiros fora da faixa do anel (o miolo e os cantos) nem existem. O visual é o mesmo.
+	# Nível de detalhe por bloco: perto do gnomo a folha tem 5 segmentos (curva bonita); nos blocos mais
+	# longe (lod_d), menos segmentos, que na tela dão o mesmo efeito.
+	for cfg in [{anel = 0, grade = 400, passo = 0.065, niveis = [0.0, 0.22, 0.45, 0.66, 0.84], longe = [0.0, 0.4, 0.75], lod_d = 5.5, blocos = 8, faixa = Vector2(0.0, 13.0)},
+				{anel = 1, grade = 420, passo = 0.16, niveis = [0.0, 0.35, 0.68], longe = [0.0, 0.5], lod_d = 18.0, blocos = 7, faixa = Vector2(8.0, 33.0)},
+				{anel = 2, grade = 360, passo = 0.45, niveis = [0.0, 0.5], longe = [0.0, 0.5], lod_d = 999.0, blocos = 8, faixa = Vector2(28.0, 81.0)}]:
 		var mesh := folha(cfg.niveis)
 		var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/grama.gdshader")
 		mat.set_shader_parameter("grade", cfg.grade); mat.set_shader_parameter("passo", cfg.passo)
 		mat.set_shader_parameter("anel", cfg.anel)
+		var nb: int = cfg.blocos; var tn: int = cfg.grade / nb
+		mat.set_shader_parameter("tile_n", tn)
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
-		var n: int = cfg.grade * cfg.grade
+		var n: int = tn * tn
 		mm.instance_count = n
 		var buf := PackedFloat32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
 		while buf.size() < n * 12: buf.append_array(buf)
 		buf.resize(n * 12); mm.buffer = buf
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.custom_aabb = AABB(Vector3(-100, -40, -100), Vector3(200, 80, 200))
-		add_child(mi)
-		grama.append({mi = mi, mat = mat, passo = cfg.passo})
+		var mm_longe := MultiMesh.new(); mm_longe.transform_format = MultiMesh.TRANSFORM_3D; mm_longe.mesh = folha(cfg.longe)
+		mm_longe.instance_count = n; mm_longe.buffer = buf
+		var anel_no := Node3D.new(); anel_no.name = "Grama_%d" % cfg.anel
+		add_child(anel_no)
+		var lado: float = tn * cfg.passo
+		var meio: float = cfg.grade * 0.5 * cfg.passo
+		var faixa: Vector2 = cfg.faixa
+		for tj in nb:
+			for ti in nb:
+				var x0 := ti * lado - meio; var z0 := tj * lado - meio
+				# distância mínima e máxima do bloco até o centro: fora da faixa do anel, o bloco não existe
+				var dmin := Vector2(clampf(0.0, x0, x0 + lado) - 0.0, clampf(0.0, z0, z0 + lado)).length()
+				var dmax := 0.0
+				for c in [Vector2(x0, z0), Vector2(x0 + lado, z0), Vector2(x0, z0 + lado), Vector2(x0 + lado, z0 + lado)]: dmax = maxf(dmax, c.length())
+				if dmax < faixa.x or dmin > faixa.y: continue
+				var mi := MultiMeshInstance3D.new(); mi.multimesh = mm if dmin < cfg.lod_d else mm_longe; mi.material_override = mat
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.set_instance_shader_parameter("tile_off", Vector2(ti * tn, tj * tn))
+				# caixa do bloco (o chão sobe e desce; as folhas se curvam um pouco para fora)
+				mi.custom_aabb = AABB(Vector3(x0 - 0.6, -40.0, z0 - 0.6), Vector3(lado + 1.2, 80.0, lado + 1.2))
+				anel_no.add_child(mi)
+		grama.append({mi = anel_no, mat = mat, passo = cfg.passo})
 
 # árvores do pacote "Gravel Rally tree pack": folhosas que combinam entre si, com as folhas no verde da grama
 const ARVORES := [
@@ -1104,7 +1137,7 @@ func montar_barba(sk: Skeleton3D) -> void:
 func montar_ui() -> void:
 	var cl := CanvasLayer.new(); add_child(cl)
 	ui_dica = Label.new()
-	ui_dica.text = "WASD andar · Shift correr · Espaço pular · E porta · T acelera o tempo · mouse gira a câmera · roda zoom · Esc solta o mouse"
+	ui_dica.text = "WASD andar · Shift correr · Espaço pular · E porta · T acelera o tempo · mouse gira a câmera · roda zoom · F2 qualidade · F3 FPS · Esc solta o mouse"
 	ui_dica.add_theme_font_size_override("font_size", 17)
 	ui_dica.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
 	ui_dica.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
@@ -1128,6 +1161,64 @@ func montar_ui() -> void:
 	ui_hora.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ui_hora.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); ui_hora.position += Vector2(-260, 16); ui_hora.size.x = 240
 	cl.add_child(ui_hora)
+	ui_info = Label.new()
+	ui_info.add_theme_font_size_override("font_size", 18)
+	ui_info.add_theme_color_override("font_color", Color(1, 1, 0.85, 0.95))
+	ui_info.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	ui_info.add_theme_constant_override("shadow_offset_y", 2)
+	ui_info.position = Vector2(16, 14); ui_info.visible = false
+	cl.add_child(ui_info)
+	aplicar_qualidade(qualidade, false)
+
+# ================= qualidade (F2) e contador (F3) =================
+# Alta: MSAA 4x, oclusão de ambiente cheia, desfoque de profundidade. Média (padrão): MSAA 2x e oclusão em
+# meia resolução (a grama é cheia de bordas finas, e o MSAA multiplica o custo de cada pixel dela). Baixa:
+# sem MSAA (FXAA no lugar), sem oclusão, sem desfoque nem brilho, 3D em 80% da tela com FSR e sombra mais curta.
+var qualidade := 1
+var ui_info: Label
+var info_t := 0.0
+const QUALIDADES := ["Baixa", "Média", "Alta"]
+
+func aplicar_qualidade(q: int, avisa := true) -> void:
+	qualidade = q
+	var vp := get_viewport()
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = 0.8 if q == 0 else 1.0
+	env.ssao_enabled = q > 0
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if q == 2 else RenderingServer.ENV_SSAO_QUALITY_LOW,
+		q < 2, 0.5, 2, 50.0, 300.0)
+	env.glow_enabled = q > 0
+	if pos_mat: pos_mat.set_shader_parameter("desfoque_max", 0.0 if q == 0 else 5.5)
+	sun.directional_shadow_max_distance = 40.0 if q == 0 else 60.0
+	RenderingServer.directional_shadow_atlas_set_size(2048 if q == 0 else 4096, true)
+	if avisa:
+		ui_info_aviso = "Qualidade: %s" % QUALIDADES[q]; ui_info_aviso_t = 2.0
+
+var ui_info_aviso := ""
+var ui_info_aviso_t := 0.0
+
+func info_atualiza(dt: float) -> void:
+	if ui_info == null: return
+	ui_info_aviso_t -= dt
+	info_t -= dt
+	if info_t > 0.0: return
+	info_t = 0.4
+	var linhas := []
+	if ui_info_aviso_t > 0.0: linhas.append(ui_info_aviso)
+	if mostra_info:
+		var vp := get_viewport()
+		var tv := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+		var ts := vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+		var dc := vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME) + vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		linhas.append("%d FPS  (%.1f ms)   qualidade %s (F2)" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0), QUALIDADES[qualidade]])
+		linhas.append("triângulos: %.2f M na tela + %.2f M nas sombras" % [tv / 1e6, ts / 1e6])
+		linhas.append("chamadas de desenho: %d" % dc)
+	ui_info.text = "\n".join(linhas)
+	ui_info.visible = not linhas.is_empty()
+
+var mostra_info := false
 
 # ================= entrada =================
 func _unhandled_input(ev: InputEvent) -> void:
@@ -1145,6 +1236,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif ev.is_action_pressed("jump"):
 		jump_q = true
+	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_F2:
+		aplicar_qualidade((qualidade + 1) % 3)
+	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_F3:
+		mostra_info = not mostra_info; info_t = 0.0
 	elif ev is InputEventKey and ev.pressed and not ev.echo and ev.physical_keycode == KEY_E:
 		if perto_da_porta(): casa_porta_aberta = not casa_porta_aberta
 
@@ -1181,6 +1276,7 @@ func _process(delta: float) -> void:
 	if not pronto: return
 	step(minf(0.05, delta))
 	casa_atualiza(minf(0.05, delta))
+	info_atualiza(delta)
 	view()
 
 func step(dt: float) -> void:

@@ -107,3 +107,19 @@ Uma câmera orbital dentro de um cômodo de 3,6 × 4 m fica sempre apertada. Qua
 ### Porta
 Abre **para fora**, ao lado dos degraus (`PORTA_ABRE`; para dentro ela tampava a vista da câmera do cômodo) e a folha é um obstáculo onde estiver (`porta_empurra()`): fechada tranca a entrada; aberta, o gnomo não atravessa a folha por nenhum dos lados.
 
+### Desempenho
+Medido com `tools/shots.gd -- perf` (triângulos e chamadas de desenho por lugar, na tela e nas sombras, e quanto cada sistema pesa):
+
+| lugar | tela antes → agora | sombras antes → agora |
+|---|---|---|
+| início | 3,33 M → 1,96 M | 0,88 M → 0,64 M |
+| casa (fora) | 3,27 M → 1,96 M | 1,21 M → 0,31 M |
+| floresta | 3,37 M → 1,96 M | 0,90 M → 0,55 M |
+| paredão | 3,34 M → 1,95 M | 0,27 M → 0,15 M |
+| dentro da casa | 3,22 M → 1,71 M | 2,91 M → 0,95 M |
+
+- **Grama** (era ~82% da tela): cada anel é dividido em blocos (`montar_grama()`, `tile_off`/`tile_n` no shader). O Godot não desenha os blocos fora da câmera, os blocos inteiros fora da faixa do anel nem existem, e nos blocos mais longe a folha tem menos segmentos (5,5 m no anel de perto, 18 m no do meio). Visual igual.
+- **Chão**: 2,5 m entre vértices (o relevo é suave; diferença < 1 cm).
+- **Sombras**: as luzes de dentro da casa só fazem sombra das paredes, telhado e porta (`shadow_caster_mask`, camada 2), a da vela não faz sombra e as duas apagam de longe; o sol usa 2 faixas de sombra em vez de 4.
+- **F2** troca a qualidade (Alta / **Média**, padrão / Baixa) e **F3** mostra FPS, triângulos e chamadas de desenho. A Média usa MSAA 2x (a grama é cheia de bordas finas e o MSAA multiplica o custo de cada pixel dela) e oclusão de ambiente em meia resolução; a Baixa troca o MSAA por FXAA, desliga a oclusão, o desfoque e o brilho, desenha o 3D a 80% com FSR e encurta a sombra.
+
